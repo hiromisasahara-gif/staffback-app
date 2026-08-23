@@ -160,8 +160,8 @@ tr:last-child td{border-bottom:none;}
 .exbtns{display:flex;gap:12px;margin-top:14px;}
 .bcopy{flex:1;background:var(--ac);border:none;border-radius:12px;padding:15px;min-height:52px;color:#fff;font-family:'Noto Sans JP',sans-serif;font-size:17px;font-weight:700;cursor:pointer;}
 .bclx{background:#fff;border:2px solid var(--bd);border-radius:12px;padding:15px 18px;min-height:52px;color:var(--sb);font-family:'Noto Sans JP',sans-serif;font-size:17px;font-weight:700;cursor:pointer;}
-.toast{position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(80px);background:var(--gn);color:#fff;padding:14px 26px;border-radius:30px;font-size:16px;font-weight:700;letter-spacing:.03em;transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:999;white-space:nowrap;pointer-events:none;max-width:88vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 6px 20px rgba(0,0,0,.15);}
-.toast.show{transform:translateX(-50%) translateY(0);}
+.toast{position:fixed;top:calc(22px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-14px);opacity:0;background:var(--gn);color:#fff;padding:12px 22px;border-radius:24px;font-size:17px;font-weight:700;letter-spacing:.02em;transition:opacity .3s ease,transform .3s ease;z-index:999;white-space:nowrap;pointer-events:none;max-width:88vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 16px rgba(0,0,0,.16);}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .empty{text-align:center;padding:48px 20px;color:var(--mu);font-size:17px;line-height:1.9;}
 .empty .ei{font-size:38px;margin-bottom:12px;}
 .err{color:var(--rd);font-size:15px;font-weight:600;margin-top:6px;display:none;}
@@ -762,11 +762,19 @@ function pvHTML(amt,rate,dh,cnt){
   h+=`<div class="pr" style="border-top:1px solid var(--bd);margin-top:7px;padding-top:9px"><span class="pl">バック(50円切捨)</span><span class="pv hi">${fmt(fin)}円</span></div>`;
   return h;
 }
+let toastTimer=null;
 function toast(msg,color){
   const t=document.getElementById('toast');
   t.textContent=msg;t.style.background=color||'var(--gn)';
   t.style.color='#fff';
-  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2400);
+  t.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer); // 連続で呼ばれても表示時間が変に短くならないようにリセット
+  toastTimer=setTimeout(()=>{ t.classList.remove('show'); toastTimer=null; },2600);
+}
+function hideToast(){
+  const t=document.getElementById('toast');
+  if(toastTimer){ clearTimeout(toastTimer); toastTimer=null; }
+  t.classList.remove('show');
 }
 
 // ── 記録データの正規化（id / 店舗 / 年 / 月 / 作成日時 / 更新日時 を必ず持たせる） ──
@@ -821,6 +829,7 @@ function afterDataChange(){
 // NAV
 const STORE_FILTER_IDS={history:'hv-store-filter',guestrank:'gr-store-filter',castperf:'cp-store-filter',payroll:'pay-store-filter',monthlyreport:'mr-store-filter'};
 function showPage(id){
+  hideToast(); // 画面遷移したら残っている通知は消す
   const isAdmin = myProfile && myProfile.role==='admin';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.bn-btn').forEach(b=>b.classList.remove('active'));
