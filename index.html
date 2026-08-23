@@ -288,50 +288,39 @@ tr:last-child td{border-bottom:none;}
   </div>
 </div>
 
-<!-- ホーム（店舗スタッフ） -->
+<!-- ホーム -->
 <div id="page-home" class="page active">
   <div class="hm-hero">
     <div class="hm-hero-date" id="hm-date">-</div>
     <div class="hm-hero-greet">おつかれさまです 👋</div>
   </div>
+  <div class="sync-status" id="sync-status"></div>
   <div class="kpi-grid" id="hm-kpi"></div>
-  <div class="quick-row">
-    <button class="qbtn" onclick="showPage('entry')"><div class="qi">✏️</div>売上を入力</button>
-    <button class="qbtn" onclick="showPage('history')"><div class="qi">🕘</div>履歴を見る</button>
-    <button class="qbtn" onclick="showPage('stats')"><div class="qi">📊</div>集計を見る</button>
-    <button class="qbtn" onclick="showPage('review')"><div class="qi">📈</div>振り返り</button>
+
+  <!-- 管理者のみ表示 -->
+  <div id="hm-admin-extra" style="display:none">
+    <div class="card">
+      <div class="ct">本日の店舗別ランキング</div>
+      <div id="ad-today-rank"></div>
+    </div>
+    <div class="card">
+      <div class="ct">店舗別 今月の推移</div>
+      <div class="cw"><canvas id="chart-admin-store"></canvas></div>
+    </div>
   </div>
+
+  <div class="quick-row">
+    <button class="qbtn" onclick="showPage('entry')"><div class="qi">✏️</div>売上入力</button>
+    <button class="qbtn" onclick="showPage('history')"><div class="qi">🕘</div>履歴・修正</button>
+    <button class="qbtn" onclick="showPage('guestrank')"><div class="qi">🏆</div>お客様ランキング</button>
+    <button class="qbtn" onclick="showPage('castperf')"><div class="qi">📊</div>キャスト実績</button>
+    <button class="qbtn" onclick="showPage('payroll')"><div class="qi">💰</div>給料計算</button>
+    <button class="qbtn" onclick="showPage('monthlyreport')"><div class="qi">📄</div>月次レポート</button>
+  </div>
+
   <div class="card">
     <div class="ct">最近の記録</div>
     <div id="hm-recent"></div>
-  </div>
-</div>
-
-<!-- 管理者ダッシュボード -->
-<div id="page-admin" class="page">
-  <div class="ph"><div class="ey">Admin Dashboard</div><h2>管理者ダッシュボード</h2></div>
-  <div class="sync-status" id="sync-status"></div>
-  <div class="kpi-grid" id="ad-kpi"></div>
-  <div class="quick-row">
-    <button class="qbtn" onclick="showPage('history')"><div class="qi">🕘</div>店舗別履歴</button>
-    <button class="qbtn" onclick="showPage('stats')"><div class="qi">📊</div>集計を見る</button>
-    <button class="qbtn" onclick="showPage('review');switchRV(document.querySelector('.rv-seg-btn[data-rv=staffreport]'))"><div class="qi">🧑‍💼</div>スタッフ実績・PDF</button>
-    <button class="qbtn" onclick="openDeletedHistory()"><div class="qi">🗑️</div>削除履歴</button>
-  </div>
-  <div class="card">
-    <div class="ct">本日の店舗別ランキング</div>
-    <div id="ad-today-rank"></div>
-  </div>
-  <div class="card">
-    <div class="ct">店舗別 今月の推移</div>
-    <div class="cw"><canvas id="chart-admin-store"></canvas></div>
-  </div>
-  <div class="card">
-    <div class="ct">店舗の追加・変更</div>
-    <div class="settings-note">新しい店舗を追加できます。ログイン用アカウントの作成だけは、引き続きSupabaseの管理画面での操作が必要です。</div>
-    <div id="ad-store-list"></div>
-    <div class="field" style="margin-top:14px"><label>新しい店舗名</label><input type="text" id="ad-new-store" placeholder="例：〇〇店"></div>
-    <button class="btn-s" onclick="addStore()">＋ 店舗を追加</button>
   </div>
 </div>
 
@@ -462,20 +451,111 @@ tr:last-child td{border-bottom:none;}
   </div>
 </div>
 
-<!-- 集計（月次・年次・ランキング） -->
-<div id="page-stats" class="page">
-  <div class="ph"><div class="ey">Statistics</div><h2>集計</h2></div>
-  <div class="field" id="st-store-filter" style="display:none">
-    <select class="fsel" id="st-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'stats')"></select>
+<!-- お客様ランキング -->
+<div id="page-guestrank" class="page">
+  <div class="ph"><div class="ey">Guests</div><h2>お客様ランキング</h2></div>
+  <div class="field" id="gr-store-filter" style="display:none">
+    <select class="fsel" id="gr-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'guestrank')"></select>
   </div>
   <div class="rv-seg">
-    <button class="rv-seg-btn active" data-st="monthly" onclick="switchStatsTab(this)">月次</button>
-    <button class="rv-seg-btn" data-st="yearly" onclick="switchStatsTab(this)">年次</button>
-    <button class="rv-seg-btn" data-st="ranking" onclick="switchStatsTab(this)">ランキング</button>
+    <button class="rv-seg-btn active" data-gv="rank" onclick="switchGuestView(this)">売上ランキング</button>
+    <button class="rv-seg-btn" data-gv="repeat" onclick="switchGuestView(this)">リピート状況</button>
   </div>
 
-  <!-- 月次 -->
-  <div id="stats-monthly">
+  <div id="gv-rank">
+    <div class="ptabs">
+      <button class="pbtn active" data-p="all" onclick="setPeriod(this,'g')">全期間</button>
+      <button class="pbtn" data-p="month" onclick="setPeriod(this,'g')">今月</button>
+      <button class="pbtn" data-p="week" onclick="setPeriod(this,'g')">今週</button>
+    </div>
+    <div class="fbar">
+      <select class="fsel" id="gr-sort" onchange="renderGRank()"><option value="sales">売上金額順</option><option value="count">来店回数順</option></select>
+      <select class="fsel" id="gr-staff" onchange="renderGRank()"><option value="">全スタッフ</option></select>
+    </div>
+    <div class="card"><div id="gr-list"></div></div>
+  </div>
+
+  <div id="gv-repeat" style="display:none">
+    <div class="fbar">
+      <select class="fsel" id="rv-g-staff" onchange="renderGuestRepeat()"><option value="">全スタッフ</option></select>
+    </div>
+    <div class="kpi-grid" id="rv-g-kpi"></div>
+    <div class="card">
+      <div class="ct">お客様 来店状況</div>
+      <div id="rv-repeat-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- キャスト実績 -->
+<div id="page-castperf" class="page">
+  <div class="ph"><div class="ey">Cast Performance</div><h2>キャスト実績</h2></div>
+  <div class="field" id="cp-store-filter" style="display:none">
+    <select class="fsel" id="cp-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'castperf')"></select>
+  </div>
+  <div class="field">
+    <select class="rv-staff-sel" id="rv-staff-sel" onchange="onCastStaffChange()">
+      <option value="__all__">全スタッフ比較</option>
+    </select>
+  </div>
+  <div class="kpi-grid" id="rv-kpi" style="display:none"></div>
+  <div class="card">
+    <div class="ct">月別バック金額 推移</div>
+    <div style="position:relative;width:100%"><canvas id="rv-chart-staff"></canvas></div>
+  </div>
+  <div class="card" id="rv-staff-table-card">
+    <div class="ct">月別 詳細</div>
+    <div id="rv-staff-table"></div>
+  </div>
+
+  <div id="cp-single" style="display:none">
+    <div class="mnrow">
+      <button class="mnav" onclick="changeStaffReportMonth(-1)">‹</button>
+      <div class="mlab" id="sr-rep-lab">-</div>
+      <button class="mnav" onclick="changeStaffReportMonth(1)">›</button>
+    </div>
+    <div class="kpi-grid" id="sr-rep-kpi" style="display:none"></div>
+    <button class="btn-s" id="sr-rep-pdf-btn" style="display:none;margin-bottom:12px" onclick="generateStaffPDF()">📄 PDFを作成して共有</button>
+    <div class="card">
+      <div class="ct">お客様別 月間実績</div>
+      <div id="sr-rep-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 給料計算 -->
+<div id="page-payroll" class="page">
+  <div class="ph"><div class="ey">Payroll</div><h2>給料計算</h2></div>
+  <div class="field" id="pay-store-filter" style="display:none">
+    <select class="fsel" id="pay-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'payroll')"></select>
+  </div>
+  <div class="mnrow">
+    <button class="mnav" onclick="changePayrollMonth(-1)">‹</button>
+    <div class="mlab" id="pay-lab">-</div>
+    <button class="mnav" onclick="changePayrollMonth(1)">›</button>
+  </div>
+  <div class="tbanner">
+    <div>
+      <div class="tbl">今月の支給合計</div>
+      <div class="tbv" id="pay-total">0<span style="font-size:13px;color:var(--mu);margin-left:4px">円</span></div>
+      <div class="tbs" id="pay-sub">0名</div>
+    </div>
+  </div>
+  <div class="card"><div id="pay-list"></div></div>
+</div>
+
+<!-- 月次レポート -->
+<div id="page-monthlyreport" class="page">
+  <div class="ph"><div class="ey">Report</div><h2>月次レポート</h2></div>
+  <div class="field" id="mr-store-filter" style="display:none">
+    <select class="fsel" id="mr-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'monthlyreport')"></select>
+  </div>
+  <div class="rv-seg">
+    <button class="rv-seg-btn active" data-mr="monthly" onclick="switchReportTab(this)">今月のレポート</button>
+    <button class="rv-seg-btn" data-mr="yearly" onclick="switchReportTab(this)">年間レポート</button>
+  </div>
+
+  <div id="mr-monthly">
     <div class="mnrow">
       <button class="mnav" onclick="changeMonth(-1)">‹</button>
       <div class="mlab" id="an-lab">-</div>
@@ -492,6 +572,7 @@ tr:last-child td{border-bottom:none;}
         <div id="an-mom" style="font-family:'DM Mono',monospace;font-size:18px"></div>
       </div>
     </div>
+    <button class="btn-s" onclick="generateMonthlyReportPDF()" style="margin-bottom:12px">📄 月次レポートPDFを作成</button>
     <div class="tabrow">
       <button class="tabbtn active" data-tab="pie" onclick="switchTab(this)">円グラフ</button>
       <button class="tabbtn" data-tab="combo" onclick="switchTab(this)">複合グラフ</button>
@@ -512,8 +593,7 @@ tr:last-child td{border-bottom:none;}
     </div>
   </div>
 
-  <!-- 年次 -->
-  <div id="stats-yearly" style="display:none">
+  <div id="mr-yearly" style="display:none">
     <div class="mnrow">
       <button class="mnav" onclick="changeStatYear(-1)">‹</button>
       <div class="mlab" id="yr-lab">-</div>
@@ -535,118 +615,6 @@ tr:last-child td{border-bottom:none;}
       <div class="cw"><canvas id="chart-yearly"></canvas></div>
     </div>
     <div class="card"><div class="ct">月別 詳細</div><div id="yr-table"></div></div>
-  </div>
-
-  <!-- ランキング -->
-  <div id="stats-ranking" style="display:none">
-    <div class="rv-seg">
-      <button class="rv-seg-btn active" onclick="setRankView('staff',this)">スタッフ</button>
-      <button class="rv-seg-btn" onclick="setRankView('guest',this)">お客様</button>
-    </div>
-    <div id="rk-staff">
-      <div class="ptabs">
-        <button class="pbtn active" data-p="all" onclick="setPeriod(this,'s')">全期間</button>
-        <button class="pbtn" data-p="month" onclick="setPeriod(this,'s')">今月</button>
-        <button class="pbtn" data-p="week" onclick="setPeriod(this,'s')">今週</button>
-      </div>
-      <div class="fbar">
-        <select class="fsel" id="sr-sort" onchange="renderSRank()">
-          <option value="back">バック金額順</option>
-          <option value="sales">売上順</option>
-          <option value="count">件数順</option>
-          <option value="dohan">同伴回数順</option>
-        </select>
-      </div>
-      <div class="card"><div id="sr-list"></div></div>
-    </div>
-    <div id="rk-guest" style="display:none">
-      <div class="ptabs">
-        <button class="pbtn active" data-p="all" onclick="setPeriod(this,'g')">全期間</button>
-        <button class="pbtn" data-p="month" onclick="setPeriod(this,'g')">今月</button>
-        <button class="pbtn" data-p="week" onclick="setPeriod(this,'g')">今週</button>
-      </div>
-      <div class="fbar">
-        <select class="fsel" id="gr-sort" onchange="renderGRank()"><option value="sales">売上金額順</option><option value="count">来店回数順</option></select>
-        <select class="fsel" id="gr-staff" onchange="renderGRank()"><option value="">全スタッフ</option></select>
-      </div>
-      <div class="card"><div id="gr-list"></div></div>
-    </div>
-  </div>
-</div>
-
-<!-- 振り返り -->
-<div id="page-review" class="page">
-  <div class="ph"><div class="ey">Review</div><h2>振り返り</h2></div>
-  <div class="field" id="rv-store-filter" style="display:none">
-    <select class="fsel" id="rv-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'review')"></select>
-  </div>
-
-  <div class="rv-seg">
-    <button class="rv-seg-btn active" data-rv="staff" onclick="switchRV(this)">スタッフ成長推移</button>
-    <button class="rv-seg-btn" data-rv="guest" onclick="switchRV(this)">お客様リピート</button>
-    <button class="rv-seg-btn" data-rv="guest-sales" onclick="switchRV(this)">お客様売上</button>
-    <button class="rv-seg-btn" data-rv="staffreport" onclick="switchRV(this)">スタッフ実績</button>
-  </div>
-
-  <div id="rv-staff">
-    <div class="field">
-      <select class="rv-staff-sel" id="rv-staff-sel" onchange="renderStaffGrowth()">
-        <option value="__all__">全スタッフ比較</option>
-      </select>
-    </div>
-    <div class="kpi-grid" id="rv-kpi" style="display:none"></div>
-    <div class="card">
-      <div class="ct">月別バック金額 推移</div>
-      <div style="position:relative;width:100%"><canvas id="rv-chart-staff"></canvas></div>
-    </div>
-    <div class="card" id="rv-staff-table-card">
-      <div class="ct">月別 詳細</div>
-      <div id="rv-staff-table"></div>
-    </div>
-  </div>
-
-  <div id="rv-guest" style="display:none">
-    <div class="fbar">
-      <select class="fsel" id="rv-g-staff" onchange="renderGuestRepeat()"><option value="">全スタッフ</option></select>
-    </div>
-    <div class="kpi-grid" id="rv-g-kpi"></div>
-    <div class="card">
-      <div class="ct">お客様 来店状況</div>
-      <div id="rv-repeat-list"></div>
-    </div>
-  </div>
-
-  <div id="rv-guest-sales" style="display:none">
-    <div class="fbar">
-      <select class="fsel" id="rv-gs-staff" onchange="renderGuestSales()"><option value="">全スタッフ</option></select>
-      <select class="fsel" id="rv-gs-sort" onchange="renderGuestSales()">
-        <option value="total">累計売上順</option>
-        <option value="avg">平均売上順</option>
-        <option value="count">来店回数順</option>
-      </select>
-    </div>
-    <div class="kpi-grid" id="rv-gs-kpi"></div>
-    <div class="card">
-      <div class="ct">お客様別 売上詳細</div>
-      <div id="rv-guest-sales-list"></div>
-    </div>
-  </div>
-
-  <div id="rv-staffreport" style="display:none">
-    <div class="field">
-      <select class="rv-staff-sel" id="sr-rep-staff" onchange="onStaffReportStaffChange()"><option value="">スタッフを選択</option></select>
-    </div>
-    <div class="mnrow">
-      <button class="mnav" onclick="changeStaffReportMonth(-1)">‹</button>
-      <div class="mlab" id="sr-rep-lab">-</div>
-      <button class="mnav" onclick="changeStaffReportMonth(1)">›</button>
-    </div>
-    <div class="kpi-grid" id="sr-rep-kpi" style="display:none"></div>
-    <button class="btn-s" id="sr-rep-pdf-btn" style="display:none;margin-bottom:12px" onclick="generateStaffPDF()">📄 PDFを作成して共有</button>
-    <div class="card">
-      <div class="ct">お客様別 月間実績</div>
-      <div id="sr-rep-list"></div>
-    </div>
   </div>
 </div>
 
@@ -732,6 +700,15 @@ tr:last-child td{border-bottom:none;}
       <button class="btn-s" onclick="flushQueue(true)" style="margin-top:10px">今すぐ同期</button>
     </div>
 
+    <div class="settings-sec" id="settings-admin-sec" style="display:none">
+      <div class="settings-sec-t">🏪 店舗の追加・変更（管理者）</div>
+      <div class="settings-note">新しい店舗を追加できます。ログイン用アカウントの作成だけは、引き続きSupabaseの管理画面での操作が必要です。</div>
+      <div id="ad-store-list"></div>
+      <div class="field" style="margin-top:14px"><label>新しい店舗名</label><input type="text" id="ad-new-store" placeholder="例：〇〇店"></div>
+      <button class="btn-s" onclick="addStore()">＋ 店舗を追加</button>
+      <button class="btn-s" onclick="closeSettings();openDeletedHistory()" style="margin-top:10px">🗑️ 削除履歴を見る</button>
+    </div>
+
     <div class="settings-sec">
       <div class="settings-sec-t">アカウント</div>
       <div class="cloud-status" id="acct-status">-</div>
@@ -757,11 +734,9 @@ tr:last-child td{border-bottom:none;}
 
 <!-- 下部メニュー -->
 <nav class="bottomnav">
-  <button class="bn-btn active" data-page="home" onclick="showPage('home')"><div class="bi" id="bn-home-icon">🏠</div><span id="bn-home-label">ホーム</span></button>
+  <button class="bn-btn active" data-page="home" onclick="showPage('home')"><div class="bi">🏠</div>ホーム</button>
   <button class="bn-btn" data-page="entry" onclick="showPage('entry')"><div class="bi">✏️</div>入力</button>
   <button class="bn-btn" data-page="history" onclick="showPage('history')"><div class="bi">🕘</div>履歴</button>
-  <button class="bn-btn" data-page="stats" onclick="showPage('stats')"><div class="bi">📊</div>集計</button>
-  <button class="bn-btn" data-page="review" onclick="showPage('review')"><div class="bi">📈</div>振り返り</button>
 </nav>
 
 </div><!-- /#app-root -->
@@ -773,8 +748,8 @@ const SUPABASE_URL='https://gbjqyjfocjohppivfjns.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_64o_B0D_sjfh6vxm8PWtDg_6H_QRbTH';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-let recs=[],eRate=null,mRate=null,sP='all',gP='all',anY=new Date().getFullYear(),anM=new Date().getMonth()+1,anTab='pie',pieC=null,comboC=null,editId=null,delId=null;
-let currentPage='home',hvView='years',hvYear=null,hvMonth=null,statsTab='monthly',rkView='staff',statY=new Date().getFullYear(),yearlyChart=null;
+let recs=[],eRate=null,mRate=null,gP='all',anY=new Date().getFullYear(),anM=new Date().getMonth()+1,anTab='pie',pieC=null,comboC=null,editId=null,delId=null;
+let currentPage='home',hvView='years',hvYear=null,hvMonth=null,statY=new Date().getFullYear(),yearlyChart=null;
 const COLORS=['#c8a96e','#5ecb8a','#7eb8f7','#e06c75','#d4a5f5','#f5a623','#50e3c2','#ff7eb3','#a8e063','#f7d154'];
 
 // ── マルチ店舗・認証まわりの状態 ──
@@ -848,51 +823,60 @@ function queueOp(op,payload){ pendingQueue.push({op,payload,ts:Date.now()}); sav
 // 変更後に「今表示している画面」だけを再描画する
 function afterDataChange(){
   updateDL();
-  if(currentPage==='home'){ if(myProfile&&myProfile.role==='admin') renderAdminHome(); else renderHome(); }
+  if(currentPage==='home') renderHome();
   else if(currentPage==='history') renderHistory();
-  else if(currentPage==='stats') renderStatsTab();
-  else if(currentPage==='review') initReview();
+  else if(currentPage==='guestrank') renderGuestView();
+  else if(currentPage==='castperf') renderCastPerf();
+  else if(currentPage==='payroll') renderPayroll();
+  else if(currentPage==='monthlyreport') renderReportTab();
   updateSyncStatus();
 }
 
 // NAV
+const STORE_FILTER_IDS={history:'hv-store-filter',guestrank:'gr-store-filter',castperf:'cp-store-filter',payroll:'pay-store-filter',monthlyreport:'mr-store-filter'};
 function showPage(id){
   const isAdmin = myProfile && myProfile.role==='admin';
-  const realId = (id==='home' && isAdmin) ? 'admin' : id;
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.bn-btn').forEach(b=>b.classList.remove('active'));
-  document.getElementById('page-'+realId).classList.add('active');
+  document.getElementById('page-'+id).classList.add('active');
   const btn=document.querySelector('.bn-btn[data-page="'+id+'"]');
   if(btn)btn.classList.add('active');
   currentPage=id;
   window.scrollTo(0,0);
-  // 管理者のみ：店舗フィルターの表示切替
-  document.getElementById('hv-store-filter').style.display = (isAdmin && id==='history') ? 'block':'none';
-  document.getElementById('st-store-filter').style.display = (isAdmin && id==='stats') ? 'block':'none';
-  document.getElementById('rv-store-filter').style.display = (isAdmin && id==='review') ? 'block':'none';
-  if(id==='home'){ if(isAdmin) renderAdminHome(); else renderHome(); }
-  if(id==='history'){ renderHistory(); }
-  if(id==='stats'){ renderStatsTab(); }
-  if(id==='review'){ initReview(); }
+  // 管理者のみ：各画面の店舗フィルターの表示切替
+  Object.entries(STORE_FILTER_IDS).forEach(([page,elId])=>{
+    const el=document.getElementById(elId);
+    if(el) el.style.display = (isAdmin && id===page) ? 'block':'none';
+  });
+  if(id==='home') renderHome();
+  if(id==='history') renderHistory();
+  if(id==='guestrank') initGuestRank();
+  if(id==='castperf') initCastPerf();
+  if(id==='payroll') renderPayroll();
+  if(id==='monthlyreport') renderReportTab();
 }
 function setAdminStoreFilter(v,fromPage){
   adminStoreFilter=v;
-  ['hv-store-sel','st-store-sel','rv-store-sel'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=v; });
+  ['hv-store-sel','gr-store-sel','cp-store-sel','pay-store-sel','mr-store-sel'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=v; });
   if(fromPage==='history'){ hvView='years'; renderHistory(); }
-  if(fromPage==='stats') renderStatsTab();
-  if(fromPage==='review') initReview();
+  if(fromPage==='guestrank') renderGuestView();
+  if(fromPage==='castperf') initCastPerf();
+  if(fromPage==='payroll') renderPayroll();
+  if(fromPage==='monthlyreport') renderReportTab();
 }
 function populateStoreFilters(){
   const opts='<option value="all">全店舗</option>'+stores.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
-  ['hv-store-sel','st-store-sel','rv-store-sel'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.innerHTML=opts; el.value=adminStoreFilter; } });
+  ['hv-store-sel','gr-store-sel','cp-store-sel','pay-store-sel','mr-store-sel'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.innerHTML=opts; el.value=adminStoreFilter; } });
 }
 
-// ── ホーム（店舗スタッフ） ──
+// ── ホーム ──
 function renderHome(){
   const t=today();
   const now=new Date();
   document.getElementById('hm-date').textContent = now.getFullYear()+'年'+(now.getMonth()+1)+'月'+now.getDate()+'日';
-  const src=activeRecs();
+  const isAdmin = myProfile && myProfile.role==='admin';
+  document.getElementById('hm-admin-extra').style.display = isAdmin ? 'block':'none';
+  const src=recs; // スタッフは自店舗のみ・管理者は全店舗（RLSにより自動的に決まる）
   const todayRecs = src.filter(r=>r.date===t);
   const y=now.getFullYear(), m=now.getMonth()+1;
   const pf=y+'-'+pad2(m);
@@ -903,8 +887,8 @@ function renderHome(){
   const monthBack=monthRecs.reduce((s,r)=>s+r.back,0);
   const prevBack=prevRecs.reduce((s,r)=>s+r.back,0);
   document.getElementById('hm-kpi').innerHTML=`
-    <div class="kpi-box"><div class="kpi-label">本日のバック</div><div class="kpi-val">${fmt(todayBack)}<span class="ku">円</span></div><div class="kpi-sub">${todayRecs.length}件</div></div>
-    <div class="kpi-box"><div class="kpi-label">今月のバック</div><div class="kpi-val">${fmt(monthBack)}<span class="ku">円</span></div><div class="kpi-sub">${monthRecs.length}件</div></div>
+    <div class="kpi-box"><div class="kpi-label">${isAdmin?'本日の全店舗合計':'本日のバック'}</div><div class="kpi-val">${fmt(todayBack)}<span class="ku">円</span></div><div class="kpi-sub">${todayRecs.length}件</div></div>
+    <div class="kpi-box"><div class="kpi-label">${isAdmin?'今月の全店舗合計':'今月のバック'}</div><div class="kpi-val">${fmt(monthBack)}<span class="ku">円</span></div><div class="kpi-sub">${monthRecs.length}件</div></div>
     <div class="kpi-box"><div class="kpi-label">前月比</div><div class="kpi-val" style="font-size:16px;color:${!prevBack?'var(--mu)':(monthBack>=prevBack?'var(--gn)':'var(--rd)')}">${!prevBack?'—':(monthBack>=prevBack?'+':'')+Math.round((monthBack-prevBack)/prevBack*100)+'%'}</div></div>
     <div class="kpi-box"><div class="kpi-label">総記録数</div><div class="kpi-val">${src.length}<span class="ku">件</span></div></div>
   `;
@@ -913,49 +897,29 @@ function renderHome(){
   if(!recent.length){el.innerHTML='<div class="empty"><div class="ei">📝</div>まだ記録がありません<br>「入力」から登録してみましょう</div>';return;}
   el.innerHTML=recent.map(r=>`<div class="ri" style="cursor:pointer" onclick="openEdit(${r.id})">
     <div class="rin">
-      <div class="rnm">${r.staff}<span style="color:var(--mu);font-weight:400"> ／ ${r.guest}</span></div>
+      <div class="rnm">${isAdmin?(r.storeName||'')+' ・ ':''}${r.staff}<span style="color:var(--mu);font-weight:400"> ／ ${r.guest}</span></div>
       <div class="rmt">${r.date}${r.dohan?' ・ 同伴'+r.dohanCount+'名':''}</div>
     </div>
     <div class="rv">${fmt(r.back)}<small>円</small></div>
   </div>`).join('');
+  if(isAdmin){ renderAdminTodayRank(); drawAdminStoreChart(); renderStoreManageList(); }
 }
-
-// ── 管理者ダッシュボード ──
-function renderAdminHome(){
-  const t=today(), now=new Date();
-  const y=now.getFullYear(), m=now.getMonth()+1, pf=y+'-'+pad2(m);
-  let pm=m-1,py=y; if(pm<1){pm=12;py--;}
+function renderAdminTodayRank(){
+  const t=today();
   const todayAll=recs.filter(r=>r.date===t);
-  const monthAll=recs.filter(r=>r.date.startsWith(pf));
-  const prevAll=recs.filter(r=>r.date.startsWith(py+'-'+pad2(pm)));
-  const todayBack=todayAll.reduce((s,r)=>s+r.back,0);
-  const monthBack=monthAll.reduce((s,r)=>s+r.back,0);
-  const monthSales=monthAll.reduce((s,r)=>s+r.amount,0);
-  const prevBack=prevAll.reduce((s,r)=>s+r.back,0);
-  document.getElementById('ad-kpi').innerHTML=`
-    <div class="kpi-box"><div class="kpi-label">本日の全店舗合計</div><div class="kpi-val">${fmt(todayBack)}<span class="ku">円</span></div><div class="kpi-sub">${todayAll.length}件</div></div>
-    <div class="kpi-box"><div class="kpi-label">今月の全店舗合計</div><div class="kpi-val">${fmt(monthBack)}<span class="ku">円</span></div><div class="kpi-sub">売上 ${fmt(monthSales)}円</div></div>
-    <div class="kpi-box"><div class="kpi-label">前月比</div><div class="kpi-val" style="font-size:16px;color:${!prevBack?'var(--mu)':(monthBack>=prevBack?'var(--gn)':'var(--rd)')}">${!prevBack?'—':(monthBack>=prevBack?'+':'')+Math.round((monthBack-prevBack)/prevBack*100)+'%'}</div></div>
-    <div class="kpi-box"><div class="kpi-label">総記録数</div><div class="kpi-val">${recs.length}<span class="ku">件</span></div></div>
-  `;
-  // 本日の店舗別ランキング
   const byStoreToday={};
   stores.forEach(s=>{ byStoreToday[s.id]={name:s.name,back:0,sales:0,count:0}; });
   todayAll.forEach(r=>{ if(!byStoreToday[r.storeId])byStoreToday[r.storeId]={name:r.storeName,back:0,sales:0,count:0}; byStoreToday[r.storeId].back+=r.back; byStoreToday[r.storeId].sales+=r.amount; byStoreToday[r.storeId].count++; });
   const rankArr=Object.values(byStoreToday).sort((a,b)=>b.back-a.back);
   const maxB=rankArr[0]?.back||1;
   const rankEl=document.getElementById('ad-today-rank');
-  if(!stores.length){ rankEl.innerHTML='<div class="empty"><div class="ei">🏪</div>店舗が登録されていません</div>'; }
-  else{
-    rankEl.innerHTML=rankArr.map((s,i)=>{
-      const pct=Math.round(s.back/maxB*100);
-      const rc=['rn1','rn2','rn3'][i]||'rnn';
-      const med=['🥇','🥈','🥉'][i]||(i+1);
-      return `<div class="ri"><div class="rn ${rc}">${med}</div><div class="rin"><div class="rnm">${s.name}</div><div class="rmt">${s.count}件</div><div class="bw"><div class="bf" style="width:${pct}%"></div></div></div><div class="rv">${fmt(s.back)}<small>円</small></div></div>`;
-    }).join('');
-  }
-  drawAdminStoreChart();
-  renderStoreManageList();
+  if(!stores.length){ rankEl.innerHTML='<div class="empty"><div class="ei">🏪</div>店舗が登録されていません</div>'; return; }
+  rankEl.innerHTML=rankArr.map((s,i)=>{
+    const pct=Math.round(s.back/maxB*100);
+    const rc=['rn1','rn2','rn3'][i]||'rnn';
+    const med=['🥇','🥈','🥉'][i]||(i+1);
+    return `<div class="ri"><div class="rn ${rc}">${med}</div><div class="rin"><div class="rnm">${s.name}</div><div class="rmt">${s.count}件</div><div class="bw"><div class="bf" style="width:${pct}%"></div></div></div><div class="rv">${fmt(s.back)}<small>円</small></div></div>`;
+  }).join('');
 }
 function drawAdminStoreChart(){
   const now=new Date(); const y=now.getFullYear(); const days=new Date(y,now.getMonth()+1,0).getDate();
@@ -1317,27 +1281,68 @@ function importData(event){
 }
 
 // ── 集計：タブ切替 ──
-function switchStatsTab(btn){
-  document.querySelectorAll('#page-stats > .rv-seg .rv-seg-btn').forEach(b=>b.classList.remove('active'));
+// ── お客様ランキング ──
+let gvTab='rank';
+function switchGuestView(btn){
+  document.querySelectorAll('#page-guestrank .rv-seg .rv-seg-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  statsTab=btn.dataset.st;
-  document.getElementById('stats-monthly').style.display = statsTab==='monthly' ? 'block':'none';
-  document.getElementById('stats-yearly').style.display  = statsTab==='yearly'  ? 'block':'none';
-  document.getElementById('stats-ranking').style.display = statsTab==='ranking' ? 'block':'none';
-  renderStatsTab();
+  gvTab=btn.dataset.gv;
+  document.getElementById('gv-rank').style.display   = gvTab==='rank'   ? 'block':'none';
+  document.getElementById('gv-repeat').style.display = gvTab==='repeat' ? 'block':'none';
+  renderGuestView();
 }
-function renderStatsTab(){
-  if(statsTab==='monthly') renderAnalytics();
-  else if(statsTab==='yearly') renderYearly();
-  else { if(rkView==='staff') renderSRank(); else { refreshGF(); renderGRank(); } }
+function initGuestRank(){ refreshGF(); renderGuestView(); }
+function renderGuestView(){
+  if(gvTab==='rank') renderGRank(); else renderGuestRepeat();
 }
-function setRankView(v,btn){
-  btn.closest('.rv-seg').querySelectorAll('.rv-seg-btn').forEach(b=>b.classList.remove('active'));
+
+// ── 月次レポート ──
+let reportTab='monthly';
+function switchReportTab(btn){
+  document.querySelectorAll('#page-monthlyreport > .rv-seg .rv-seg-btn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  rkView=v;
-  document.getElementById('rk-staff').style.display = v==='staff' ? 'block':'none';
-  document.getElementById('rk-guest').style.display = v==='guest' ? 'block':'none';
-  if(v==='staff') renderSRank(); else { refreshGF(); renderGRank(); }
+  reportTab=btn.dataset.mr;
+  document.getElementById('mr-monthly').style.display = reportTab==='monthly' ? 'block':'none';
+  document.getElementById('mr-yearly').style.display  = reportTab==='yearly'  ? 'block':'none';
+  renderReportTab();
+}
+function renderReportTab(){
+  if(reportTab==='monthly') renderAnalytics(); else renderYearly();
+}
+
+// ── 給料計算 ──
+let payY=new Date().getFullYear(), payM=new Date().getMonth()+1;
+function changePayrollMonth(d){ payM+=d; if(payM>12){payM=1;payY++;} if(payM<1){payM=12;payY--;} renderPayroll(); }
+function renderPayroll(){
+  document.getElementById('pay-lab').textContent=payY+'年'+payM+'月';
+  const pf=payY+'-'+pad2(payM);
+  const list=activeRecs().filter(r=>r.date.startsWith(pf));
+  const map={};
+  list.forEach(r=>{
+    if(!map[r.staff])map[r.staff]={name:r.staff,back:0,sales:0,count:0,dohan:0};
+    map[r.staff].back+=r.back; map[r.staff].sales+=r.amount; map[r.staff].count++; if(r.dohan)map[r.staff].dohan++;
+  });
+  const arr=Object.values(map).sort((a,b)=>b.back-a.back);
+  const total=arr.reduce((s,x)=>s+x.back,0);
+  document.getElementById('pay-total').innerHTML=fmt(total)+'<span style="font-size:13px;color:var(--mu);margin-left:4px">円</span>';
+  document.getElementById('pay-sub').textContent=arr.length+'名';
+  const el=document.getElementById('pay-list');
+  if(!arr.length){ el.innerHTML='<div class="empty"><div class="ei">💰</div>この月の記録がありません</div>'; return; }
+  const max=arr[0].back||1;
+  el.innerHTML=arr.map((s,i)=>{
+    const pct=Math.round(s.back/max*100);
+    const rc=['rn1','rn2','rn3'][i]||'rnn';
+    const med=['🥇','🥈','🥉'][i]||(i+1);
+    return `<div class="ri">
+      <div class="rn ${rc}">${med}</div>
+      <div class="rin">
+        <div class="rnm">${s.name}</div>
+        <div class="rmt">来店${s.count}件 ／ 同伴${s.dohan}回</div>
+        <div class="bw"><div class="bf" style="width:${pct}%"></div></div>
+      </div>
+      <div class="rv">${fmt(s.back)}<small>円 支給</small></div>
+    </div>`;
+  }).join('');
 }
 
 // RANKING
@@ -1351,41 +1356,7 @@ function fp(list,p){const r=getRange(p);if(!r)return list;return list.filter(x=>
 function setPeriod(btn,type){
   btn.closest('.ptabs').querySelectorAll('.pbtn').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  if(type==='s'){sP=btn.dataset.p;renderSRank();}
-  if(type==='g'){gP=btn.dataset.p;renderGRank();}
-}
-function renderSRank(){
-  const sort=document.getElementById('sr-sort').value;
-  const list=fp(activeRecs(),sP);
-  const map={};
-  list.forEach(r=>{
-    if(!map[r.staff])map[r.staff]={name:r.staff,back:0,sales:0,count:0,dTimes:0,dCount:0};
-    map[r.staff].back+=r.back;map[r.staff].sales+=r.amount;map[r.staff].count++;
-    if(r.dohan){map[r.staff].dTimes++;map[r.staff].dCount+=r.dohanCount||0;}
-  });
-  let arr=Object.values(map);
-  if(sort==='back')arr.sort((a,b)=>b.back-a.back);
-  else if(sort==='sales')arr.sort((a,b)=>b.sales-a.sales);
-  else if(sort==='dohan')arr.sort((a,b)=>b.dTimes-a.dTimes);
-  else arr.sort((a,b)=>b.count-a.count);
-  const el=document.getElementById('sr-list');
-  if(!arr.length){el.innerHTML='<div class="empty"><div class="ei">🏆</div>データがありません</div>';return;}
-  const max=arr[0].back||1;
-  el.innerHTML=arr.map((s,i)=>{
-    const pct=Math.round(s.back/max*100);
-    const rc=['rn1','rn2','rn3'][i]||'rnn';
-    const med=['🥇','🥈','🥉'][i]||(i+1);
-    const dh=s.dTimes>0?`<span class="badge badge-g" style="margin-left:6px;font-size:10px">同伴${s.dTimes}回/${s.dCount}名</span>`:'';
-    return `<div class="ri">
-      <div class="rn ${rc}">${med}</div>
-      <div class="rin">
-        <div class="rnm">${s.name}${dh}</div>
-        <div class="rmt">売上 ${fmt(s.sales)}円 ／ ${s.count}件</div>
-        <div class="bw"><div class="bf" style="width:${pct}%"></div></div>
-      </div>
-      <div class="rv">${fmt(s.back)}<small>円 バック</small></div>
-    </div>`;
-  }).join('');
+  gP=btn.dataset.p; renderGRank();
 }
 function refreshGF(){
   const staffs=[...new Set(activeRecs().map(r=>r.staff))];
@@ -1527,46 +1498,23 @@ function renderYearlyTable(y){
   el.innerHTML=`<div class="tw"><table><thead><tr><th>月</th><th>売上</th><th>バック</th><th>件数</th><th>同伴</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tg">${r.m}月</td><td class="tm">${fmt(r.sales)}</td><td class="ta">${fmt(r.back)}</td><td>${r.count}</td><td>${r.dohan}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-// ── 振り返り ──
-let rvTab='staff',staffGrowthChart=null;
-function switchRV(btn){
-  document.querySelectorAll('.rv-seg-btn').forEach(b=>{ if(b.closest('#page-review')) b.classList.remove('active'); });
-  btn.classList.add('active');
-  rvTab=btn.dataset.rv;
-  document.getElementById('rv-staff').style.display       = rvTab==='staff'       ? 'block':'none';
-  document.getElementById('rv-guest').style.display       = rvTab==='guest'       ? 'block':'none';
-  document.getElementById('rv-guest-sales').style.display = rvTab==='guest-sales' ? 'block':'none';
-  document.getElementById('rv-staffreport').style.display = rvTab==='staffreport' ? 'block':'none';
-  if(rvTab==='staff')       renderStaffGrowth();
-  if(rvTab==='guest')       renderGuestRepeat();
-  if(rvTab==='guest-sales') renderGuestSales();
-  if(rvTab==='staffreport') initStaffReport();
-}
-function initReview(){
-  const staffs=[...new Set(activeRecs().map(r=>r.staff))].sort();
-  document.getElementById('rv-staff-sel').innerHTML='<option value="__all__">全スタッフ比較</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
-  document.getElementById('rv-g-staff').innerHTML='<option value="">全スタッフ</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
-  document.getElementById('rv-gs-staff').innerHTML='<option value="">全スタッフ</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
-  if(rvTab==='staff')       renderStaffGrowth();
-  if(rvTab==='guest')       renderGuestRepeat();
-  if(rvTab==='guest-sales') renderGuestSales();
-  if(rvTab==='staffreport') initStaffReport();
-}
-
-// ── スタッフ実績（同伴数・お客様別・PDF） ──
+// ── キャスト実績（成長推移＋同伴数・お客様別・PDF） ──
+let staffGrowthChart=null;
 let srStaff='', srY=new Date().getFullYear(), srM=new Date().getMonth()+1;
-function initStaffReport(){
+function initCastPerf(){
   const staffs=[...new Set(activeRecs().map(r=>r.staff))].sort();
-  const sel=document.getElementById('sr-rep-staff');
-  const cur=sel.value||srStaff;
-  sel.innerHTML='<option value="">スタッフを選択</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
-  sel.value = (cur && staffs.includes(cur)) ? cur : '';
-  srStaff=sel.value;
-  renderStaffReport();
+  const sel=document.getElementById('rv-staff-sel');
+  const cur=sel.value||'__all__';
+  sel.innerHTML='<option value="__all__">全スタッフ比較</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
+  sel.value = staffs.includes(cur) ? cur : '__all__';
+  onCastStaffChange();
 }
-function onStaffReportStaffChange(){
-  srStaff=document.getElementById('sr-rep-staff').value;
-  renderStaffReport();
+function onCastStaffChange(){
+  const v=document.getElementById('rv-staff-sel').value;
+  renderStaffGrowth();
+  srStaff = (v==='__all__') ? '' : v;
+  document.getElementById('cp-single').style.display = srStaff ? 'block' : 'none';
+  if(srStaff) renderStaffReport();
 }
 function changeStaffReportMonth(d){
   srM+=d; if(srM>12){srM=1;srY++;} if(srM<1){srM=12;srY--;}
@@ -1704,6 +1652,103 @@ async function generateStaffPDF(){
     document.body.removeChild(holder);
   }
 }
+
+// ── 月次レポートPDF（店舗全体の月次まとめ） ──
+async function generateMonthlyReportPDF(){
+  if(typeof html2canvas==='undefined' || !window.jspdf){ toast('PDF機能の読み込みに失敗しました。通信環境をご確認ください','var(--rd)'); return; }
+  const cur=getMonthRecs();
+  const isAdmin = myProfile && myProfile.role==='admin';
+  const storeName = isAdmin ? (adminStoreFilter!=='all' ? storeNameById(adminStoreFilter) : '全店舗') : myProfile.storeName;
+  const sb2={};
+  cur.forEach(r=>{ if(!sb2[r.staff])sb2[r.staff]={back:0,sales:0,count:0,dohan:0}; sb2[r.staff].back+=r.back; sb2[r.staff].sales+=r.amount; sb2[r.staff].count++; if(r.dohan)sb2[r.staff].dohan++; });
+  const staffRows=Object.entries(sb2).map(([name,v])=>({name,...v})).sort((a,b)=>b.back-a.back);
+  const totalSales=cur.reduce((s,r)=>s+r.amount,0);
+  const totalBack=cur.reduce((s,r)=>s+r.back,0);
+  toast('PDFを作成中…','var(--ac)');
+  const holder=document.createElement('div');
+  holder.style.position='fixed'; holder.style.left='-99999px'; holder.style.top='0';
+  holder.innerHTML=`
+    <div id="pdf-sheet2" style="width:1000px;background:#0a0a0f;color:#e8e8f0;font-family:'Noto Sans JP',sans-serif;padding:56px 60px;box-sizing:border-box;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c8a96e;padding-bottom:24px;margin-bottom:28px;">
+        <div>
+          <div style="font-size:13px;letter-spacing:.3em;color:#c8a96e;text-transform:uppercase;margin-bottom:8px;">Monthly Report</div>
+          <div style="font-size:30px;font-weight:700;">${storeName}</div>
+          <div style="font-size:14px;color:#9a9ab8;margin-top:6px;">${anY}年${anM}月度 月次レポート</div>
+        </div>
+        <div style="font-size:22px;color:#c8a96e;font-weight:700;letter-spacing:.1em;">★ BACK</div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:32px;">
+        ${[['売上合計',fmt(totalSales)+'円'],['バック合計',fmt(totalBack)+'円'],['件数',cur.length+'件']].map(([l,v])=>`
+          <div style="background:#13131c;border:1px solid #272738;border-radius:10px;padding:16px;">
+            <div style="font-size:10px;letter-spacing:.12em;color:#9a9ab8;text-transform:uppercase;margin-bottom:8px;">${l}</div>
+            <div style="font-family:'DM Mono',monospace;font-size:20px;color:#e8c98e;">${v}</div>
+          </div>`).join('')}
+      </div>
+      <div style="font-size:11px;letter-spacing:.2em;color:#c8a96e;text-transform:uppercase;margin-bottom:14px;border-bottom:1px solid #272738;padding-bottom:8px;">キャスト別 明細</div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead><tr>
+          <th style="text-align:left;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">スタッフ名</th>
+          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">来店件数</th>
+          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">同伴回数</th>
+          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">売上金額</th>
+          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">バック金額</th>
+        </tr></thead>
+        <tbody>
+          ${staffRows.length ? staffRows.map(s=>`<tr>
+            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;">${s.name}</td>
+            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${s.count}件</td>
+            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${s.dohan}回</td>
+            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${fmt(s.sales)}円</td>
+            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;color:#e8c98e;">${fmt(s.back)}円</td>
+          </tr>`).join('') : `<tr><td colspan="5" style="padding:24px;text-align:center;color:#6a6a8a;">この月の記録がありません</td></tr>`}
+        </tbody>
+      </table>
+      <div style="margin-top:36px;padding-top:20px;border-top:2px solid #c8a96e;display:flex;justify-content:flex-end;">
+        <div style="text-align:right;">
+          <div style="font-size:10px;letter-spacing:.12em;color:#9a9ab8;text-transform:uppercase;margin-bottom:6px;">バック合計</div>
+          <div style="font-family:'DM Mono',monospace;font-size:28px;color:#e8c98e;">${fmt(totalBack)}<span style="font-size:14px;color:#9a9ab8;margin-left:4px;">円</span></div>
+        </div>
+      </div>
+      <div style="margin-top:28px;font-size:10px;color:#6a6a8a;text-align:right;">作成日：${new Date().toLocaleDateString('ja-JP')}</div>
+    </div>`;
+  document.body.appendChild(holder);
+  try{
+    const target=holder.querySelector('#pdf-sheet2');
+    const canvas=await html2canvas(target,{backgroundColor:'#0a0a0f',scale:2});
+    const { jsPDF } = window.jspdf;
+    const pdf=new jsPDF('p','mm','a4');
+    const pageW=210,pageH=297;
+    const imgW=pageW, imgH=canvas.height*imgW/canvas.width;
+    const imgData=canvas.toDataURL('image/jpeg',0.95);
+    let heightLeft=imgH, position=0;
+    pdf.addImage(imgData,'JPEG',0,position,imgW,imgH);
+    heightLeft-=pageH;
+    while(heightLeft>0){
+      position=heightLeft-imgH;
+      pdf.addPage();
+      pdf.addImage(imgData,'JPEG',0,position,imgW,imgH);
+      heightLeft-=pageH;
+    }
+    const fname=`${storeName}_${anY}${pad2(anM)}_月次レポート.pdf`;
+    const blob=pdf.output('blob');
+    let shared=false;
+    try{
+      const file=new File([blob],fname,{type:'application/pdf'});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file],title:fname,text:`${storeName} ${anY}年${anM}月度 月次レポート`});
+        shared=true;
+      }
+    }catch(shareErr){ /* 共有キャンセル等は無視してダウンロードにフォールバック */ }
+    if(!shared){ pdf.save(fname); }
+    toast('✓ PDFを作成しました','var(--gn)');
+  }catch(e){
+    console.error(e);
+    toast('PDFの作成に失敗しました','var(--rd)');
+  }finally{
+    document.body.removeChild(holder);
+  }
+}
+
 function getMonthList(){
   if(!activeRecs().length)return [];
   const dates=activeRecs().map(r=>r.date.slice(0,7)).sort();
@@ -1835,49 +1880,7 @@ function renderGuestRepeat(){
     </div>`;
   }).join('');
 }
-function renderGuestSales(){
-  const fs=document.getElementById('rv-gs-staff').value;
-  const sort=document.getElementById('rv-gs-sort').value;
-  let list=fs?activeRecs().filter(r=>r.staff===fs):activeRecs();
-  const map={};
-  list.forEach(r=>{
-    if(!map[r.guest])map[r.guest]={name:r.guest,total:0,back:0,count:0,dates:[]};
-    map[r.guest].total+=r.amount;map[r.guest].back+=r.back;map[r.guest].count++;map[r.guest].dates.push(r.date);
-  });
-  let guests=Object.values(map).map(g=>({...g,avg:Math.round(g.total/g.count),first:[...g.dates].sort()[0],last:[...g.dates].sort().pop()}));
-  if(sort==='total')guests.sort((a,b)=>b.total-a.total);
-  else if(sort==='avg')guests.sort((a,b)=>b.avg-a.avg);
-  else guests.sort((a,b)=>b.count-a.count);
-  const grandTotal=guests.reduce((a,g)=>a+g.total,0);
-  const grandBack=guests.reduce((a,g)=>a+g.back,0);
-  const topGuest=guests[0];
-  document.getElementById('rv-gs-kpi').innerHTML=`
-    <div class="kpi-box"><div class="kpi-label">総売上</div><div class="kpi-val">${fmt(grandTotal)}<span class="ku">円</span></div></div>
-    <div class="kpi-box"><div class="kpi-label">総バック</div><div class="kpi-val">${fmt(grandBack)}<span class="ku">円</span></div></div>
-    <div class="kpi-box"><div class="kpi-label">お客様数</div><div class="kpi-val">${guests.length}<span class="ku">名</span></div></div>
-    <div class="kpi-box"><div class="kpi-label">トップ客</div><div class="kpi-val" style="font-size:14px">${topGuest?topGuest.name:'—'}</div><div class="kpi-sub">${topGuest?fmt(topGuest.total)+'円':''}</div></div>
-  `;
-  if(!guests.length){document.getElementById('rv-guest-sales-list').innerHTML='<div class="empty"><div class="ei">💰</div>データがありません</div>';return;}
-  const maxTotal=guests[0].total||1;
-  document.getElementById('rv-guest-sales-list').innerHTML=guests.map((g,i)=>{
-    const pct=Math.round(g.total/maxTotal*100);
-    const med=['🥇','🥈','🥉'][i]||`${i+1}`;
-    return `<div style="padding:13px 0;border-bottom:1px solid rgba(39,39,56,.5)">
-      <div style="display:flex;align-items:center;gap:10px">
-        <div style="font-family:'DM Mono',monospace;font-size:16px;min-width:28px;text-align:center;${i<3?'color:var(--gl)':''}">${med}</div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:500;margin-bottom:3px">${g.name}</div>
-          <div style="font-size:11px;color:var(--mu)">${g.count}回来店 ／ 平均 ${fmt(g.avg)}円 ／ 初回 ${g.first}</div>
-          <div style="height:3px;background:var(--bd);border-radius:2px;margin-top:5px"><div style="height:100%;border-radius:2px;background:var(--ac);width:${pct}%"></div></div>
-        </div>
-        <div style="text-align:right;flex-shrink:0">
-          <div style="font-family:'DM Mono',monospace;font-size:13px;color:var(--ac2)">${fmt(g.total)}円</div>
-          <div style="font-size:10px;color:var(--mu)">バック ${fmt(g.back)}円</div>
-        </div>
-      </div>
-    </div>`;
-  }).join('');
-}
+// renderGuestSales は「お客様ランキング」の売上ランキングに統合したため削除
 
 // ── データ列変換（recs のキャメルケース ⇔ Supabaseのスネークケース） ──
 function toRow(r){ return {id:r.id,store_id:r.storeId,store_name:r.storeName,date:r.date,staff:r.staff,guest:r.guest,amount:r.amount,rate:r.rate,dohan:r.dohan,dohan_count:r.dohanCount||0,back:r.back,year:r.year,month:r.month,created_at:r.createdAt,updated_at:r.updatedAt,created_by:r.createdBy,deleted_at:r.deletedAt||null,deleted_by:r.deletedBy||null,deleted_by_email:r.deletedByEmail||null}; }
@@ -2041,6 +2044,12 @@ function openSettings(){
   updateSyncStatus();
   const acct=document.getElementById('acct-status');
   if(acct && myProfile){ acct.textContent=(session?session.user.email:'')+'（'+(myProfile.role==='admin'?'管理者':myProfile.storeName)+'）'; }
+  const adminSec=document.getElementById('settings-admin-sec');
+  if(adminSec){
+    const isAdmin = myProfile && myProfile.role==='admin';
+    adminSec.style.display = isAdmin ? 'block':'none';
+    if(isAdmin) renderStoreManageList();
+  }
 }
 function closeSettings(){ document.getElementById('settings-mo').classList.remove('open'); document.body.style.overflow=''; }
 async function doLogin(){
@@ -2085,9 +2094,6 @@ async function afterLogin(s){
   const chip=document.getElementById('store-chip');
   if(myProfile.role==='admin'){ chip.style.display='inline-block'; chip.textContent='管理者'; }
   else { chip.style.display='inline-block'; chip.textContent=myProfile.storeName; }
-
-  document.getElementById('bn-home-icon').textContent = myProfile.role==='admin' ? '🏪' : '🏠';
-  document.getElementById('bn-home-label').textContent = myProfile.role==='admin' ? '管理' : 'ホーム';
 
   loadQueue();
   await loadRecordsFromCloud();
