@@ -488,34 +488,41 @@ tr:last-child td{border-bottom:none;}
   <div class="field" id="cp-store-filter" style="display:none">
     <select class="fsel" id="cp-store-sel" style="width:100%" onchange="setAdminStoreFilter(this.value,'castperf')"></select>
   </div>
-  <div class="field">
-    <select class="rv-staff-sel" id="rv-staff-sel" onchange="onCastStaffChange()">
-      <option value="__all__">全スタッフ比較</option>
-    </select>
+
+  <!-- ① 期間を選ぶ -->
+  <div class="rv-seg">
+    <button class="rv-seg-btn active" data-cp="month" onclick="setCpPeriod(this)">月間</button>
+    <button class="rv-seg-btn" data-cp="h1" onclick="setCpPeriod(this)">上半期</button>
+    <button class="rv-seg-btn" data-cp="h2" onclick="setCpPeriod(this)">下半期</button>
+    <button class="rv-seg-btn" data-cp="year" onclick="setCpPeriod(this)">年間</button>
+  </div>
+  <div class="mnrow">
+    <button class="mnav" onclick="changeCpPeriodNav(-1)">‹</button>
+    <div class="mlab" id="cp-period-lab">-</div>
+    <button class="mnav" onclick="changeCpPeriodNav(1)">›</button>
   </div>
 
-  <div id="cp-single" style="display:none">
-    <div class="mnrow">
-      <button class="mnav" onclick="changeStaffReportMonth(-1)">‹</button>
-      <div class="mlab" id="sr-rep-lab">-</div>
-      <button class="mnav" onclick="changeStaffReportMonth(1)">›</button>
+  <!-- ② 登録スタッフ一覧（売上バック金額の多い順） -->
+  <div id="cp-list">
+    <div class="card"><div id="cp-staff-list"></div></div>
+  </div>
+
+  <!-- ③④ 実績を見る -->
+  <div id="cp-detail" style="display:none">
+    <div class="hv-crumb">
+      <button class="hv-back" onclick="backToCpList()">‹</button>
+      <div class="hv-title" id="cp-detail-title">-</div>
     </div>
-    <div class="kpi-grid" id="sr-rep-kpi" style="display:none"></div>
+    <div class="kpi-grid" id="sr-rep-kpi"></div>
     <button class="btn-s" id="sr-rep-pdf-btn" style="display:none;margin-bottom:16px" onclick="generateStaffPDF()">📄 PDFを作成して共有</button>
-    <div class="card">
-      <div class="ct">お客様別 月間実績</div>
+    <div class="card" id="cp-guest-card">
+      <div class="ct">お客様別 実績</div>
       <div id="sr-rep-list"></div>
     </div>
-  </div>
-
-  <div class="card" id="rv-staff-table-card">
-    <div class="ct">月別 詳細</div>
-    <div id="rv-staff-table"></div>
-  </div>
-  <div class="kpi-grid" id="rv-kpi" style="display:none"></div>
-  <div class="card">
-    <div class="ct">月別バック金額 推移</div>
-    <div style="position:relative;width:100%"><canvas id="rv-chart-staff"></canvas></div>
+    <div class="card" id="cp-monthly-card" style="display:none">
+      <div class="ct">月別 実績</div>
+      <div id="cp-monthly-table"></div>
+    </div>
   </div>
 </div>
 
@@ -805,7 +812,7 @@ function afterDataChange(){
   if(currentPage==='home') renderHome();
   else if(currentPage==='history') renderHistory();
   else if(currentPage==='guestrank') renderGuestView();
-  else if(currentPage==='castperf') renderCastPerf();
+  else if(currentPage==='castperf') renderCastPerfPage();
   else if(currentPage==='payroll') renderPayroll();
   else if(currentPage==='monthlyreport') renderReportTab();
   updateSyncStatus();
@@ -830,7 +837,7 @@ function showPage(id){
   if(id==='home') renderHome();
   if(id==='history') renderHistory();
   if(id==='guestrank') initGuestRank();
-  if(id==='castperf') initCastPerf();
+  if(id==='castperf') initCastPerfPage();
   if(id==='payroll') renderPayroll();
   if(id==='monthlyreport') renderReportTab();
 }
@@ -839,7 +846,7 @@ function setAdminStoreFilter(v,fromPage){
   ['hv-store-sel','gr-store-sel','cp-store-sel','pay-store-sel','mr-store-sel'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=v; });
   if(fromPage==='history'){ hvView='years'; renderHistory(); }
   if(fromPage==='guestrank') renderGuestView();
-  if(fromPage==='castperf') initCastPerf();
+  if(fromPage==='castperf') initCastPerfPage();
   if(fromPage==='payroll') renderPayroll();
   if(fromPage==='monthlyreport') renderReportTab();
 }
@@ -1466,37 +1473,143 @@ function renderYearlyTable(y){
   el.innerHTML=`<div class="tw"><table><thead><tr><th>月</th><th>売上</th><th>バック</th><th>件数</th><th>同伴</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tg">${r.m}月</td><td class="tm">${fmt(r.sales)}</td><td class="ta">${fmt(r.back)}</td><td>${r.count}</td><td>${r.dohan}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-// ── キャスト実績（成長推移＋同伴数・お客様別・PDF） ──
-let staffGrowthChart=null;
-let srStaff='', srY=new Date().getFullYear(), srM=new Date().getMonth()+1;
-function initCastPerf(){
-  const staffs=[...new Set(activeRecs().map(r=>r.staff))].sort();
-  const sel=document.getElementById('rv-staff-sel');
-  const cur=sel.value||'__all__';
-  sel.innerHTML='<option value="__all__">全スタッフ比較</option>'+staffs.map(s=>`<option value="${s}">${s}</option>`).join('');
-  sel.value = staffs.includes(cur) ? cur : '__all__';
-  onCastStaffChange();
+// ── キャスト実績（期間を選ぶ→登録スタッフ一覧→スタッフを選ぶ→実績を見る） ──
+let srStaff='', cpY=new Date().getFullYear(), cpM=new Date().getMonth()+1, cpPeriod='month';
+function getPeriodRange(period,y,m){
+  if(period==='month') return [{y,m}];
+  if(period==='h1')   return [1,2,3,4,5,6].map(mm=>({y,m:mm}));
+  if(period==='h2')   return [7,8,9,10,11,12].map(mm=>({y,m:mm}));
+  return Array.from({length:12},(_,i)=>({y,m:i+1})); // year
 }
-function onCastStaffChange(){
-  const v=document.getElementById('rv-staff-sel').value;
-  renderStaffGrowth();
-  srStaff = (v==='__all__') ? '' : v;
-  document.getElementById('cp-single').style.display = srStaff ? 'block' : 'none';
-  if(srStaff) renderStaffReport();
+function getCpPeriodLabel(){
+  if(cpPeriod==='month') return cpY+'年'+cpM+'月';
+  if(cpPeriod==='h1')   return cpY+'年　上半期';
+  if(cpPeriod==='h2')   return cpY+'年　下半期';
+  return cpY+'年';
 }
-function changeStaffReportMonth(d){
-  srM+=d; if(srM>12){srM=1;srY++;} if(srM<1){srM=12;srY--;}
-  renderStaffReport();
+function setCpPeriod(btn){
+  document.querySelectorAll('#page-castperf > .rv-seg .rv-seg-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  cpPeriod=btn.dataset.cp;
+  document.getElementById('cp-period-lab').textContent=getCpPeriodLabel();
+  backToCpList();
 }
+function changeCpPeriodNav(d){
+  if(cpPeriod==='month'){ cpM+=d; if(cpM>12){cpM=1;cpY++;} if(cpM<1){cpM=12;cpY--;} }
+  else { cpY+=d; }
+  document.getElementById('cp-period-lab').textContent=getCpPeriodLabel();
+  renderCpStaffList();
+  if(document.getElementById('cp-detail').style.display!=='none') renderCpDetail();
+}
+// 初めてこのページに来た時／店舗フィルターが変わった時に呼ぶ
+function initCastPerfPage(){
+  document.getElementById('cp-period-lab').textContent=getCpPeriodLabel();
+  backToCpList();
+}
+// データ変更後、今キャスト実績ページのどちらの画面を見ていても正しく再描画する
+function renderCastPerfPage(){
+  renderCpStaffList();
+  if(document.getElementById('cp-detail').style.display!=='none' && srStaff) renderCpDetail();
+}
+// ② 登録スタッフ一覧：対象期間の売上バック金額が多い順（同額は来店回数→同伴回数→名前の順）
+function getStaffRosterSorted(){
+  const allStaff=[...new Set(activeRecs().map(r=>r.staff))];
+  const months=getPeriodRange(cpPeriod,cpY,cpM);
+  const inPeriod=r=>months.some(mo=>r.date.startsWith(mo.y+'-'+pad2(mo.m)));
+  const map={};
+  allStaff.forEach(s=>{ map[s]={name:s,back:0,count:0,dohan:0}; });
+  activeRecs().forEach(r=>{ if(inPeriod(r)){ map[r.staff].back+=r.back; map[r.staff].count++; if(r.dohan)map[r.staff].dohan++; } });
+  return Object.values(map).sort((a,b)=> b.back-a.back || b.count-a.count || b.dohan-a.dohan || a.name.localeCompare(b.name,'ja'));
+}
+function renderCpStaffList(){
+  const arr=getStaffRosterSorted();
+  const el=document.getElementById('cp-staff-list');
+  if(!arr.length){ el.innerHTML='<div class="empty"><div class="ei">👤</div>登録されているスタッフがいません<br>「入力」から登録してみましょう</div>'; return; }
+  const max=arr[0].back||1;
+  el.innerHTML=arr.map((s,i)=>{
+    const pct=Math.round(s.back/max*100);
+    const med=['🥇','🥈','🥉'][i]||(i+1);
+    const rc=['rn1','rn2','rn3'][i]||'rnn';
+    return `<div class="ri" style="cursor:pointer" onclick="openCpStaff('${s.name.replace(/'/g,"\\'")}')">
+      <div class="rn ${rc}">${med}</div>
+      <div class="rin">
+        <div class="rnm">${s.name}</div>
+        <div class="rmt">来店${s.count}件 ／ 同伴${s.dohan}回</div>
+        <div class="bw"><div class="bf" style="width:${pct}%"></div></div>
+      </div>
+      <div class="rv">${fmt(s.back)}<small>円</small></div>
+    </div>`;
+  }).join('');
+}
+// ③ スタッフを選ぶ
+function openCpStaff(name){
+  srStaff=name;
+  document.getElementById('cp-list').style.display='none';
+  document.getElementById('cp-detail').style.display='block';
+  renderCpDetail();
+}
+function backToCpList(){
+  document.getElementById('cp-detail').style.display='none';
+  document.getElementById('cp-list').style.display='block';
+  renderCpStaffList();
+}
+// ④ 実績を見る
+function renderCpDetail(){
+  document.getElementById('cp-detail-title').textContent=srStaff+'　'+getCpPeriodLabel();
+  const isMonth=cpPeriod==='month';
+  document.getElementById('sr-rep-pdf-btn').style.display = (isMonth && myProfile) ? 'block':'none';
+  document.getElementById('cp-guest-card').style.display   = isMonth?'block':'none';
+  document.getElementById('cp-monthly-card').style.display = isMonth?'none':'block';
+
+  const months=getPeriodRange(cpPeriod,cpY,cpM);
+  const list=activeRecs().filter(r=>r.staff===srStaff && months.some(mo=>r.date.startsWith(mo.y+'-'+pad2(mo.m))));
+  const totalBack=list.reduce((s,r)=>s+r.back,0);
+  const totalCount=list.length;
+  const totalDohan=list.filter(r=>r.dohan).length;
+  document.getElementById('sr-rep-kpi').innerHTML=`
+    <div class="kpi-box"><div class="kpi-label">売上バック合計</div><div class="kpi-val">${fmt(totalBack)}<span class="ku">円</span></div></div>
+    <div class="kpi-box"><div class="kpi-label">来店回数合計</div><div class="kpi-val">${totalCount}<span class="ku">件</span></div></div>
+    <div class="kpi-box"><div class="kpi-label">同伴回数合計</div><div class="kpi-val">${totalDohan}<span class="ku">回</span></div></div>
+  `;
+
+  if(isMonth){
+    const map={};
+    list.forEach(r=>{
+      if(!map[r.guest]) map[r.guest]={name:r.guest,count:0,back:0,dohan:0};
+      map[r.guest].count++; map[r.guest].back+=r.back; if(r.dohan)map[r.guest].dohan++;
+    });
+    // お客様別実績：売上バック金額が多い順（同額は来店回数→同伴回数→お客様名の順）
+    const guests=Object.values(map).sort((a,b)=> b.back-a.back || b.count-a.count || b.dohan-a.dohan || a.name.localeCompare(b.name,'ja'));
+    const el=document.getElementById('sr-rep-list');
+    if(!guests.length){ el.innerHTML='<div class="empty"><div class="ei">📋</div>この月の記録がありません</div>'; }
+    else{
+      el.innerHTML=guests.map(g=>`<div class="repeat-item">
+        <div>
+          <div class="repeat-name">${g.name}</div>
+          <div class="repeat-meta">来店${g.count}回 ／ 同伴${g.dohan}回</div>
+        </div>
+        <div class="repeat-right"><div class="repeat-val">${fmt(g.back)}円</div><div class="repeat-sub">バック</div></div>
+      </div>`).join('');
+    }
+  } else {
+    const rows=months.map(mo=>{
+      const pf=mo.y+'-'+pad2(mo.m);
+      const ml=list.filter(r=>r.date.startsWith(pf));
+      return {m:mo.m, back:ml.reduce((s,r)=>s+r.back,0), count:ml.length, dohan:ml.filter(r=>r.dohan).length};
+    });
+    document.getElementById('cp-monthly-table').innerHTML = `<div class="tw"><table><thead><tr><th>月</th><th style="text-align:right">売上バック</th><th style="text-align:right">来店回数</th><th style="text-align:right">同伴回数</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tg">${r.m}月</td><td class="ta" style="text-align:right">${fmt(r.back)}円</td><td style="text-align:right">${r.count}回</td><td style="text-align:right">${r.dohan}回</td></tr>`).join('')}</tbody></table></div>`;
+  }
+}
+// PDF（月間のみ）で使うデータ。お客様別明細には従来通り売上金額も含める
 function getStaffReportData(){
-  const pf=srY+'-'+pad2(srM);
+  const pf=cpY+'-'+pad2(cpM);
   const list=activeRecs().filter(r=>r.staff===srStaff&&r.date.startsWith(pf));
   const map={};
   list.forEach(r=>{
     if(!map[r.guest]) map[r.guest]={name:r.guest,count:0,total:0,back:0,dohan:0};
     map[r.guest].count++; map[r.guest].total+=r.amount; map[r.guest].back+=r.back; if(r.dohan)map[r.guest].dohan++;
   });
-  const guests=Object.values(map).sort((a,b)=>b.total-a.total);
+  const guests=Object.values(map).sort((a,b)=> b.back-a.back || b.count-a.count || b.dohan-a.dohan || a.name.localeCompare(b.name,'ja'));
   return {
     list, guests,
     totalSales: list.reduce((s,r)=>s+r.amount,0),
@@ -1505,32 +1618,6 @@ function getStaffReportData(){
     totalDohan: list.filter(r=>r.dohan).length,
     storeName: list.length ? list[0].storeName : (myProfile.role==='admin'&&adminStoreFilter!=='all'?storeNameById(adminStoreFilter):myProfile.storeName)
   };
-}
-function renderStaffReport(){
-  document.getElementById('sr-rep-lab').textContent=srY+'年'+srM+'月';
-  const pdfBtn=document.getElementById('sr-rep-pdf-btn');
-  if(pdfBtn) pdfBtn.style.display = (myProfile&&srStaff) ? 'block':'none'; // 店舗アカウントも自店舗スタッフのPDFを作成可能
-  if(!srStaff){
-    document.getElementById('sr-rep-kpi').style.display='none';
-    document.getElementById('sr-rep-list').innerHTML='<div class="empty"><div class="ei">👤</div>スタッフを選択してください</div>';
-    return;
-  }
-  const d=getStaffReportData();
-  document.getElementById('sr-rep-kpi').style.display='grid';
-  document.getElementById('sr-rep-kpi').innerHTML=`
-    <div class="kpi-box"><div class="kpi-label">月間バック</div><div class="kpi-val">${fmt(d.totalBack)}<span class="ku">円</span></div></div>
-    <div class="kpi-box"><div class="kpi-label">来店件数</div><div class="kpi-val">${d.totalCount}<span class="ku">件</span></div></div>
-    <div class="kpi-box"><div class="kpi-label">同伴回数</div><div class="kpi-val">${d.totalDohan}<span class="ku">回</span></div></div>
-  `;
-  const el=document.getElementById('sr-rep-list');
-  if(!d.guests.length){ el.innerHTML='<div class="empty"><div class="ei">📋</div>この月の記録がありません</div>'; return; }
-  el.innerHTML=d.guests.map(g=>`<div class="repeat-item">
-    <div>
-      <div class="repeat-name">${g.name}</div>
-      <div class="repeat-meta">来店${g.count}回 ／ 同伴${g.dohan}回</div>
-    </div>
-    <div class="repeat-right"><div class="repeat-val">${fmt(g.back)}円</div><div class="repeat-sub">バック</div></div>
-  </div>`).join('');
 }
 async function generateStaffPDF(){
   if(!srStaff){ toast('スタッフを選択してください','var(--rd)'); return; }
@@ -1545,7 +1632,7 @@ async function generateStaffPDF(){
         <div>
           <div style="font-size:13px;letter-spacing:.3em;color:#c8a96e;text-transform:uppercase;margin-bottom:8px;">Monthly Report</div>
           <div style="font-size:30px;font-weight:700;">${srStaff} 様</div>
-          <div style="font-size:14px;color:#9a9ab8;margin-top:6px;">${d.storeName||''} ／ ${srY}年${srM}月度</div>
+          <div style="font-size:14px;color:#9a9ab8;margin-top:6px;">${d.storeName||''} ／ ${cpY}年${cpM}月度</div>
         </div>
         <div style="font-size:22px;color:#c8a96e;font-weight:700;letter-spacing:.1em;">★ BACK</div>
       </div>
@@ -1601,13 +1688,13 @@ async function generateStaffPDF(){
       pdf.addImage(imgData,'JPEG',0,position,imgW,imgH);
       heightLeft-=pageH;
     }
-    const fname=`${srStaff}_${srY}${pad2(srM)}_実績.pdf`;
+    const fname=`${srStaff}_${cpY}${pad2(cpM)}_実績.pdf`;
     const blob=pdf.output('blob');
     let shared=false;
     try{
       const file=new File([blob],fname,{type:'application/pdf'});
       if(navigator.canShare && navigator.canShare({files:[file]})){
-        await navigator.share({files:[file],title:fname,text:`${srStaff}様 ${srY}年${srM}月度 実績`});
+        await navigator.share({files:[file],title:fname,text:`${srStaff}様 ${cpY}年${cpM}月度 実績`});
         shared=true;
       }
     }catch(shareErr){ /* 共有キャンセル等は無視してダウンロードにフォールバック */ }
@@ -1717,92 +1804,7 @@ async function generateMonthlyReportPDF(){
   }
 }
 
-function getMonthList(){
-  if(!activeRecs().length)return [];
-  const dates=activeRecs().map(r=>r.date.slice(0,7)).sort();
-  const start=dates[0],end=dates[dates.length-1];
-  const months=[];
-  let [y,m]=start.split('-').map(Number);
-  const [ey,em]=end.split('-').map(Number);
-  while(y<ey||(y===ey&&m<=em)){
-    months.push(`${y}-${String(m).padStart(2,'0')}`);
-    m++;if(m>12){m=1;y++;}
-  }
-  return months;
-}
-function renderStaffGrowth(){
-  const sel=document.getElementById('rv-staff-sel').value;
-  const months=getMonthList();
-  if(!months.length){
-    if(staffGrowthChart){staffGrowthChart.destroy();staffGrowthChart=null;}
-    document.getElementById('rv-kpi').style.display='none';
-    document.getElementById('rv-staff-table').innerHTML='<div class="empty"><div class="ei">📈</div>データがありません</div>';
-    return;
-  }
-  if(sel==='__all__'){
-    document.getElementById('rv-kpi').style.display='none';
-    const staffs=[...new Set(activeRecs().map(r=>r.staff))];
-    const datasets=staffs.map((s,i)=>{
-      const data=months.map(mo=>{
-        const sum=activeRecs().filter(r=>r.staff===s&&r.date.startsWith(mo)).reduce((a,r)=>a+r.back,0);
-        return sum||null;
-      });
-      return {label:s,data,borderColor:COLORS[i%COLORS.length],backgroundColor:COLORS[i%COLORS.length]+'22',borderWidth:2,pointRadius:4,pointHoverRadius:6,tension:0.3,spanGaps:true};
-    });
-    drawStaffChart(months,datasets);
-    renderStaffTableAll(months,staffs);
-  } else {
-    const staffRecs=activeRecs().filter(r=>r.staff===sel);
-    const monthData=months.map(mo=>({
-      mo,
-      back:staffRecs.filter(r=>r.date.startsWith(mo)).reduce((a,r)=>a+r.back,0),
-      sales:staffRecs.filter(r=>r.date.startsWith(mo)).reduce((a,r)=>a+r.amount,0),
-      count:staffRecs.filter(r=>r.date.startsWith(mo)).length,
-      dohan:staffRecs.filter(r=>r.date.startsWith(mo)&&r.dohan).length,
-    }));
-    const validMonths=monthData.filter(d=>d.back>0);
-    const totalBack=staffRecs.reduce((a,r)=>a+r.back,0);
-    const totalSales=staffRecs.reduce((a,r)=>a+r.amount,0);
-    const avgBack=validMonths.length?Math.round(totalBack/validMonths.length):0;
-    const maxMonth=validMonths.sort((a,b)=>b.back-a.back)[0];
-    document.getElementById('rv-kpi').style.display='grid';
-    document.getElementById('rv-kpi').innerHTML=`
-      <div class="kpi-box"><div class="kpi-label">累計バック</div><div class="kpi-val">${fmt(totalBack)}<span class="ku">円</span></div></div>
-      <div class="kpi-box"><div class="kpi-label">累計売上</div><div class="kpi-val">${fmt(totalSales)}<span class="ku">円</span></div></div>
-      <div class="kpi-box"><div class="kpi-label">月平均バック</div><div class="kpi-val">${fmt(avgBack)}<span class="ku">円</span></div></div>
-      <div class="kpi-box"><div class="kpi-label">最高月</div><div class="kpi-val" style="font-size:15px">${maxMonth?maxMonth.mo:'—'}</div><div class="kpi-sub">${maxMonth?fmt(maxMonth.back)+'円':''}</div></div>
-    `;
-    const dataset=[{label:sel+' バック',data:months.map(mo=>{const d=monthData.find(x=>x.mo===mo);return d&&d.back>0?d.back:null;}),borderColor:COLORS[0],backgroundColor:COLORS[0]+'22',borderWidth:2,pointRadius:5,pointHoverRadius:7,tension:0.3,fill:true,spanGaps:true}];
-    drawStaffChart(months,dataset);
-    renderStaffTableSingle(monthData);
-  }
-}
-function drawStaffChart(months,datasets){
-  if(staffGrowthChart){staffGrowthChart.destroy();staffGrowthChart=null;}
-  const ctx=document.getElementById('rv-chart-staff').getContext('2d');
-  staffGrowthChart=new Chart(ctx,{type:'line',data:{labels:months.map(m=>{const [y,mo]=m.split('-');return y+'/'+(+mo)+'月';}),datasets},options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:'#3c3c3c',font:{size:13,weight:'600'},boxWidth:12,padding:14}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}：${c.parsed.y!=null?fmt(c.parsed.y)+'円':'—'}`}}},scales:{x:{ticks:{color:'#5f6368',font:{size:11},maxRotation:45},grid:{color:'rgba(0,0,0,.06)'}},y:{ticks:{color:'#7d5f22',font:{size:12,weight:'600'},callback:v=>fmt(v)},grid:{color:'rgba(0,0,0,.06)'},min:0}},animation:{duration:400}}});
-}
-function renderStaffTableSingle(monthData){
-  const rows=monthData.filter(d=>d.back>0);
-  if(!rows.length){document.getElementById('rv-staff-table').innerHTML='<div class="empty" style="padding:16px 0">データがありません</div>';return;}
-  document.getElementById('rv-staff-table').innerHTML=`
-    <div class="tw"><table style="min-width:400px">
-      <thead><tr><th>月</th><th style="text-align:right">売上</th><th style="text-align:right">バック</th><th style="text-align:right">件数</th><th style="text-align:right">同伴</th></tr></thead>
-      <tbody>${rows.map(d=>`<tr><td class="tg">${d.mo}</td><td class="tm" style="text-align:right">${fmt(d.sales)}</td><td class="ta" style="text-align:right">${fmt(d.back)}</td><td style="text-align:right">${d.count}</td><td style="text-align:right">${d.dohan}</td></tr>`).join('')}</tbody>
-    </table></div>`;
-}
-function renderStaffTableAll(months,staffs){
-  const activeMonths=months.filter(mo=>activeRecs().some(r=>r.date.startsWith(mo)));
-  document.getElementById('rv-staff-table').innerHTML=`
-    <div class="tw">
-    <table style="min-width:${100+staffs.length*90}px">
-      <thead><tr><th>月</th>${staffs.map(s=>`<th style="text-align:right">${s}</th>`).join('')}</tr></thead>
-      <tbody>${activeMonths.map(mo=>`<tr><td class="tg">${mo}</td>${staffs.map(s=>{
-        const v=activeRecs().filter(r=>r.staff===s&&r.date.startsWith(mo)).reduce((a,r)=>a+r.back,0);
-        return `<td class="tm" style="text-align:right;color:${v>0?'var(--ac2)':'var(--bd)'}">${v>0?fmt(v):'—'}</td>`;
-      }).join('')}</tr>`).join('')}</tbody>
-    </table></div>`;
-}
+// 「全スタッフ比較」「月別バック金額推移」は廃止（登録スタッフ一覧＋期間別実績に統合）
 function renderGuestRepeat(){
   const fs=document.getElementById('rv-g-staff').value;
   let list=fs?activeRecs().filter(r=>r.staff===fs):activeRecs();
