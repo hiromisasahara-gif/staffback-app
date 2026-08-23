@@ -962,7 +962,14 @@ async function renameStore(id,oldName){
 }
 
 // ENTRY
-document.getElementById('e-date').value=today();
+const LAST_ENTRY_DATE_KEY='staff_back_last_entry_date';
+function getDefaultEntryDate(){
+  try{ return localStorage.getItem(LAST_ENTRY_DATE_KEY) || today(); }catch(e){ return today(); }
+}
+function saveLastEntryDate(d){
+  try{ localStorage.setItem(LAST_ENTRY_DATE_KEY, d); }catch(e){}
+}
+document.getElementById('e-date').value=getDefaultEntryDate();
 function populateEntryStoreSelect(){
   const card=document.getElementById('e-store-card');
   const sel=document.getElementById('e-store');
@@ -1019,6 +1026,7 @@ function addRecord(){
   const rec={id:Date.now(),storeId,storeName,date,staff:staff||'未設定',guest:guest||'未設定',amount:amt,rate:eRate,dohan:dh,dohanCount:dh?cnt:0,back:calcBack(amt,eRate,dh,cnt),year:yy,month:mm,createdAt:now,updatedAt:now,createdBy:session.user.id};
   recs.push(rec);
   cacheLocal();afterDataChange();persistNew(rec);
+  saveLastEntryDate(date);
   document.getElementById('e-amt').value='';
   document.getElementById('e-staff').value='';
   document.getElementById('e-guest').value='';
@@ -1027,7 +1035,7 @@ function addRecord(){
   document.getElementById('e-dhc').value='1';
   document.querySelectorAll('#erg .rb').forEach(b=>b.classList.remove('active'));
   eRate=null;document.getElementById('pvc').style.display='none';
-  document.getElementById('e-date').value=today();
+  document.getElementById('e-date').value=getDefaultEntryDate();
   toast('✓ 登録しました');
 }
 function updateDL(){
