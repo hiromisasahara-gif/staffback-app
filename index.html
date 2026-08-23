@@ -1635,53 +1635,53 @@ async function generateStaffPDF(){
   const holder=document.createElement('div');
   holder.style.position='fixed'; holder.style.left='-99999px'; holder.style.top='0';
   holder.innerHTML=`
-    <div id="pdf-sheet" style="width:1000px;background:#0a0a0f;color:#e8e8f0;font-family:'Noto Sans JP',sans-serif;padding:56px 60px;box-sizing:border-box;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #c8a96e;padding-bottom:24px;margin-bottom:28px;">
+    <div id="pdf-sheet" style="width:1000px;background:#ffffff;color:#1a1a1a;font-family:'Noto Sans JP',sans-serif;padding:64px 60px;box-sizing:border-box;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #e6e6e6;padding-bottom:28px;margin-bottom:36px;">
         <div>
-          <div style="font-size:13px;letter-spacing:.3em;color:#c8a96e;text-transform:uppercase;margin-bottom:8px;">Monthly Report</div>
-          <div style="font-size:30px;font-weight:700;">${srStaff} 様</div>
-          <div style="font-size:14px;color:#9a9ab8;margin-top:6px;">${d.storeName||''} ／ ${cpY}年${cpM}月度</div>
+          <div style="font-size:14px;letter-spacing:.28em;color:#9c7a2e;text-transform:uppercase;font-weight:700;margin-bottom:14px;">Monthly Report</div>
+          <div style="font-size:32px;font-weight:700;color:#1a1a1a;margin-bottom:8px;">${srStaff} 様</div>
+          <div style="font-size:20px;color:#5f6368;">${d.storeName||''} ／ ${cpY}年${cpM}月度</div>
         </div>
-        <div style="font-size:22px;color:#c8a96e;font-weight:700;letter-spacing:.1em;">★ BACK</div>
+        <div style="font-size:22px;color:#9c7a2e;font-weight:700;letter-spacing:.1em;">★ BACK</div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:32px;">
-        ${[['月間バック',fmt(d.totalBack)+'円'],['来店件数',d.totalCount+'件'],['同伴回数',d.totalDohan+'回']].map(([l,v])=>`
-          <div style="background:#13131c;border:1px solid #272738;border-radius:10px;padding:16px;">
-            <div style="font-size:10px;letter-spacing:.12em;color:#9a9ab8;text-transform:uppercase;margin-bottom:8px;">${l}</div>
-            <div style="font-family:'DM Mono',monospace;font-size:20px;color:#e8c98e;">${v}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:40px;">
+        ${[['月間バック',fmt(d.totalBack)+'円',true],['来店件数',d.totalCount+'件',false],['同伴回数',d.totalDohan+'回',false]].map(([l,v,hi])=>`
+          <div style="background:#ffffff;border:2px solid #e6e6e6;border-radius:14px;padding:24px 20px;">
+            <div style="font-size:17px;font-weight:700;color:#5f6368;margin-bottom:12px;">${l}</div>
+            <div style="font-family:'DM Mono',monospace;font-size:${hi?'30px':'26px'};font-weight:700;color:${hi?'#9c7a2e':'#1a1a1a'};">${v}</div>
           </div>`).join('')}
       </div>
-      <div style="font-size:11px;letter-spacing:.2em;color:#c8a96e;text-transform:uppercase;margin-bottom:14px;border-bottom:1px solid #272738;padding-bottom:8px;">お客様別 明細</div>
-      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <div style="font-size:19px;font-weight:700;color:#1a1a1a;margin-bottom:18px;padding-bottom:14px;border-bottom:3px solid #e6e6e6;">お客様別 明細</div>
+      <table style="width:100%;border-collapse:collapse;">
         <thead><tr>
-          <th style="text-align:left;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">お客様名</th>
-          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">来店回数</th>
-          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">売上金額</th>
-          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">同伴回数</th>
-          <th style="text-align:right;padding:10px 8px;font-size:10px;letter-spacing:.1em;color:#9a9ab8;border-bottom:1px solid #272738;">バック金額</th>
+          <th style="text-align:left;padding:16px 12px;font-size:19px;font-weight:700;color:#333333;border-bottom:2px solid #dcdcdc;">お客様名</th>
+          <th style="text-align:right;padding:16px 12px;font-size:19px;font-weight:700;color:#333333;border-bottom:2px solid #dcdcdc;">来店回数</th>
+          <th style="text-align:right;padding:16px 12px;font-size:19px;font-weight:700;color:#333333;border-bottom:2px solid #dcdcdc;">売上金額</th>
+          <th style="text-align:right;padding:16px 12px;font-size:19px;font-weight:700;color:#333333;border-bottom:2px solid #dcdcdc;">同伴回数</th>
+          <th style="text-align:right;padding:16px 12px;font-size:19px;font-weight:700;color:#333333;border-bottom:2px solid #dcdcdc;">バック金額</th>
         </tr></thead>
         <tbody>
           ${d.guests.length ? d.guests.map(g=>`<tr>
-            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;">${g.name}</td>
-            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${g.count}回</td>
-            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${fmt(g.total)}円</td>
-            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;">${g.dohan}回</td>
-            <td style="padding:11px 8px;border-bottom:1px solid #1e1e2c;text-align:right;font-family:'DM Mono',monospace;color:#e8c98e;">${fmt(g.back)}円</td>
-          </tr>`).join('') : `<tr><td colspan="5" style="padding:24px;text-align:center;color:#6a6a8a;">この月の記録がありません</td></tr>`}
+            <td style="padding:18px 12px;border-bottom:1px solid #efefef;font-size:18px;color:#1a1a1a;">${g.name}</td>
+            <td style="padding:18px 12px;border-bottom:1px solid #efefef;text-align:right;font-family:'DM Mono',monospace;font-size:17px;color:#333333;">${g.count}回</td>
+            <td style="padding:18px 12px;border-bottom:1px solid #efefef;text-align:right;font-family:'DM Mono',monospace;font-size:17px;color:#333333;">${fmt(g.total)}円</td>
+            <td style="padding:18px 12px;border-bottom:1px solid #efefef;text-align:right;font-family:'DM Mono',monospace;font-size:17px;color:#333333;">${g.dohan}回</td>
+            <td style="padding:18px 12px;border-bottom:1px solid #efefef;text-align:right;font-family:'DM Mono',monospace;font-size:20px;font-weight:700;color:#9c7a2e;">${fmt(g.back)}円</td>
+          </tr>`).join('') : `<tr><td colspan="5" style="padding:32px;text-align:center;color:#999999;font-size:17px;">この月の記録がありません</td></tr>`}
         </tbody>
       </table>
-      <div style="margin-top:36px;padding-top:20px;border-top:2px solid #c8a96e;display:flex;justify-content:flex-end;">
+      <div style="margin-top:44px;padding-top:26px;border-top:3px solid #e6e6e6;display:flex;justify-content:flex-end;">
         <div style="text-align:right;">
-          <div style="font-size:10px;letter-spacing:.12em;color:#9a9ab8;text-transform:uppercase;margin-bottom:6px;">月間合計バック</div>
-          <div style="font-family:'DM Mono',monospace;font-size:28px;color:#e8c98e;">${fmt(d.totalBack)}<span style="font-size:14px;color:#9a9ab8;margin-left:4px;">円</span></div>
+          <div style="font-size:17px;font-weight:700;color:#5f6368;margin-bottom:10px;">月間合計バック</div>
+          <div style="font-family:'DM Mono',monospace;font-size:32px;font-weight:700;color:#9c7a2e;">${fmt(d.totalBack)}<span style="font-size:16px;font-weight:500;color:#5f6368;margin-left:6px;">円</span></div>
         </div>
       </div>
-      <div style="margin-top:28px;font-size:10px;color:#6a6a8a;text-align:right;">作成日：${new Date().toLocaleDateString('ja-JP')}</div>
+      <div style="margin-top:26px;font-size:13px;color:#999999;text-align:right;">作成日：${new Date().toLocaleDateString('ja-JP')}</div>
     </div>`;
   document.body.appendChild(holder);
   try{
     const target=holder.querySelector('#pdf-sheet');
-    const canvas=await html2canvas(target,{backgroundColor:'#0a0a0f',scale:2});
+    const canvas=await html2canvas(target,{backgroundColor:'#ffffff',scale:2});
     const { jsPDF } = window.jspdf;
     const pdf=new jsPDF('p','mm','a4');
     const pageW=210,pageH=297;
