@@ -88,7 +88,7 @@ button,input,select,textarea{font-family:inherit;}
 .field:last-child{margin-bottom:0;}
 .field label{display:block;font-size:17px;font-weight:600;color:var(--sb);margin-bottom:6px;letter-spacing:.02em;}
 .field label .req{color:var(--rd);margin-left:3px;}
-input[type=text],input[type=number],input[type=date],input[type=tel],select,textarea{width:100%;background:var(--sf2);border:1.5px solid var(--bd);border-radius:10px;padding:14px;color:var(--tx);font-family:'Noto Sans JP',sans-serif;font-size:19px;min-height:52px;outline:none;transition:border-color .2s;-webkit-appearance:none;appearance:none;}
+input[type=text],input[type=number],input[type=date],input[type=tel],select,textarea{width:100%;background:var(--sf2);border:1.5px solid var(--bd);border-radius:10px;padding:14px 16px;color:var(--tx);font-family:'Noto Sans JP',sans-serif;font-size:20px;font-weight:600;min-height:56px;outline:none;transition:border-color .2s;-webkit-appearance:none;appearance:none;}
 select{color-scheme:light;}
 input[type=date]{color-scheme:light;}
 textarea{min-height:90px;resize:vertical;}
@@ -189,6 +189,8 @@ tr:last-child td{border-bottom:none;}
 
 /* ── BOTTOM NAV ── */
 nav.bn{position:fixed;bottom:0;left:0;right:0;z-index:100;background:rgba(255,255,255,.98);backdrop-filter:blur(12px);border-top:1px solid var(--bd);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -1px 0 rgba(0,0,0,.03);}
+/* ソフトキーボード表示中は下部ナビを隠し、編集画面の表示領域を圧迫しないようにする */
+body.kb-open nav.bn{display:none;}
 .bn-btn{flex:1;background:none;border:none;color:var(--sb);font-size:13px;font-weight:600;padding:8px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;min-height:58px;}
 .bn-btn .bi{font-size:25px;}
 .bn-btn.active{color:var(--ac);font-weight:800;}
@@ -398,7 +400,7 @@ let adminStoreFilter='all';
 let navStack=[]; // {screen, params}
 // デプロイのたびに更新する表示用バージョン。メニュー画面の一番下に表示し、
 // 実機が最新のコードを読み込めているかをユーザー自身が確認できるようにする。
-const APP_VERSION = 'kb-2026-08-26-12-visit1tap';
+const APP_VERSION = 'kb-2026-08-26-13-kbfix';
 let curScreen=null, curParams=null;
 let realtimeChannel=null;
 let disposeCtx=null;
@@ -556,6 +558,53 @@ async function init(){
   const {data:{session:s}} = await sb.auth.getSession();
   if(s){ session=s; await afterLogin(); }
 }
+
+/* ============================================================
+   スマホのソフトキーボード対応
+   ・キーボード表示中は下部固定ナビ(nav.bn)を隠し、編集画面を圧迫しない
+   ・キーボードが閉じたら通常どおり下部ナビを再表示する
+   ・visualViewportで実際の表示可能領域を検知（iPhone Safari/PWA対応）
+   ・フォーカスした入力欄をキーボードの上まで自動スクロールする
+   表示（CSS/レイアウト）のみの対応で、保存・検索等の処理ロジックには関与しない。
+============================================================ */
+(function initKeyboardAvoidance(){
+  const INPUT_TAGS = {INPUT:1, TEXTAREA:1, SELECT:1};
+  let kbOpen = false;
+  function setKbOpen(open){
+    if(kbOpen===open) return;
+    kbOpen = open;
+    document.body.classList.toggle('kb-open', open);
+  }
+  function checkViewport(){
+    if(!window.visualViewport) return;
+    // レイアウト上の高さと、キーボード表示後に実際に見えている高さの差が
+    // 一定以上あれば「キーボードが開いている」とみなす
+    const shrink = window.innerHeight - window.visualViewport.height;
+    setKbOpen(shrink > 120);
+  }
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', checkViewport);
+    window.visualViewport.addEventListener('scroll', checkViewport);
+  }
+  document.addEventListener('focusin', (e)=>{
+    const t = e.target;
+    if(!t || !INPUT_TAGS[t.tagName]) return;
+    // キーボードのアニメーションが終わってから、今フォーカスしている項目が
+    // 画面内（キーボードの上）に収まるようスクロールする
+    setTimeout(()=>{
+      checkViewport();
+      try{ t.scrollIntoView({block:'center', behavior:'smooth'}); }catch(err){}
+    }, 260);
+  });
+  document.addEventListener('focusout', ()=>{
+    // フォーカスが別の入力欄へ移る一瞬だけ activeElement が無くなることがあるため、
+    // 少し待ってから「本当にどの入力欄にもフォーカスが無いか」を確認する
+    setTimeout(()=>{
+      const ae = document.activeElement;
+      if(!ae || !INPUT_TAGS[ae.tagName]) setKbOpen(false);
+    }, 200);
+  });
+})();
 
 async function doLogin(){
   const email=$('login-email').value.trim();
