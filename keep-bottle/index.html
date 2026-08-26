@@ -334,10 +334,11 @@ function rememberLastStaffName(name){ try{ localStorage.setItem(LAST_STAFF_NAME_
 
 /* ============================================================
    担当者名入力（共通部品・記名方式）
-   登録・変更・廃棄・削除・来店登録など、記録を残す操作の直前に毎回、
+   登録・変更・廃棄・削除など、記録を残す操作の直前に毎回、
    担当者本人がテキスト欄へ名前を直接入力する。スタッフ名簿は使用しない。
-   フォーム内では staffNameFieldHtml() のテキスト欄、
-   来店登録などボタン起点の操作では openStaffNameSheet() の小さな入力シートを使う。
+   フォーム内では staffNameFieldHtml() のテキスト欄を使う。
+   （来店登録だけは1タップで完了させるため、この担当者名入力は使わない）
+   openStaffNameSheet() はボタン起点の操作向けの汎用シートで、現在は未使用。
 ============================================================ */
 function staffNameFieldHtml(prefix, label){
   const last = getLastStaffName();
@@ -397,10 +398,10 @@ let adminStoreFilter='all';
 let navStack=[]; // {screen, params}
 // デプロイのたびに更新する表示用バージョン。メニュー画面の一番下に表示し、
 // 実機が最新のコードを読み込めているかをユーザー自身が確認できるようにする。
-const APP_VERSION = 'kb-2026-08-26-11-light';
+const APP_VERSION = 'kb-2026-08-26-12-visit1tap';
 let curScreen=null, curParams=null;
 let realtimeChannel=null;
-let disposeCtx=null, visitCtx=null;
+let disposeCtx=null;
 
 /* ============================================================
    ユーティリティ
@@ -958,26 +959,9 @@ function renderDashboard(){
 async function registerVisit(customerId){
   const c = customers.find(x=>x.id===customerId);
   if(!c) return;
-  // 来店登録は頻度が高い操作のため、フォームではなく担当者名を直接入力する小さなシートを先に出す
-  const staff = await openStaffNameSheet(`${c.name}様の来店登録：担当者名を入力`);
-  if(!staff) return; // キャンセル
-  const today=jstTodayStr();
-  if(c.last_visit_at===today){
-    visitCtx={customerId, staff};
-    $('visit-body').innerHTML = `
-      <div style="margin-bottom:18px;color:var(--sb);font-size:14px;">${esc(c.name)}様は本日すでに来店登録されています。追加で登録しますか？</div>
-      <div class="btn-row">
-        <button class="btn-s" onclick="closeOverlay('visit-overlay')">キャンセル</button>
-        <button class="btn-p" onclick="confirmVisitDup()">追加登録する</button>
-      </div>`;
-    $('visit-overlay').classList.add('show');
-    return;
-  }
-  await doRegisterVisit(customerId, staff);
-}
-async function confirmVisitDup(){
-  closeOverlay('visit-overlay');
-  if(visitCtx) await doRegisterVisit(visitCtx.customerId, visitCtx.staff);
+  // 営業中にできるだけ少ない操作でボトルを出せるよう、担当者名の入力・確認画面は挟まず
+  // ボタン1タップで即時に来店登録する（同日重複時の確認も出さない。何度でも登録可）
+  await doRegisterVisit(customerId, {id:null, name:null});
 }
 async function doRegisterVisit(customerId, staff){
   const c = customers.find(x=>x.id===customerId);
