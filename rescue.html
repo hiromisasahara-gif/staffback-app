@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>端末内データの確認・救出｜スタッフバック管理</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f7f7f7;--sf:#fff;--bd:#e0e0e0;--tx:#1f1f1f;--mu:#5f6368;--ac:#9c7a2e;--gn:#1e8e3e;--rd:#c5221f;}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:'Noto Sans JP',-apple-system,sans-serif;font-size:16px;line-height:1.6}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:22px;margin:0 0 6px}.sub{color:var(--mu);font-size:14px;margin-bottom:16px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.ct{font-weight:700;font-size:17px;margin-bottom:8px}
+.btn{width:100%;background:#fff;border:2px solid var(--bd);border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px;font-family:inherit}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn:disabled{opacity:.45}
+.note{background:#fafafa;border:1px solid var(--bd);border-radius:10px;padding:12px;font-size:14px;color:var(--mu)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #eee;padding:6px 4px;text-align:left;white-space:nowrap}
+th{color:var(--mu);font-weight:600}.tw{overflow-x:auto}
+.ok{color:var(--gn);font-weight:700}.ng{color:var(--rd);font-weight:700}.wa{color:var(--ac);font-weight:700}
+textarea{width:100%;min-height:160px;font-size:12px;font-family:monospace}
+.kv{display:flex;justify-content:space-between;border-bottom:1px solid #f0f0f0;padding:6px 0;font-size:15px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛟 端末内データの確認・救出</h1>
+  <div class="sub">このページは、この端末（このブラウザ）に残っているデータを<b>読み取るだけ</b>です。端末内のデータを変更・削除することはありません。</div>
+
+  <div class="card">
+    <div class="ct">① この端末に残っているデータ</div>
+    <div id="summary">確認中…</div>
+  </div>
+
+  <div class="card">
+    <div class="ct">② ファイルに保存（最初に必ず行ってください）</div>
+    <div class="note">端末内のデータをすべて1つのファイル（JSON）に保存します。保存したファイルはLINEで管理者に送るか、iCloud Driveなどに保存してください。ログイン情報（パスワードや鍵）は含みません。</div>
+    <button class="btn p" onclick="saveFile()">⬇ この端末のデータをファイルに保存</button>
+    <button class="btn" onclick="showCopy()">📋 保存できない場合：テキストで表示してコピー</button>
+    <textarea id="copybox" style="display:none;margin-top:8px" readonly></textarea>
+  </div>
+
+  <div class="card">
+    <div class="ct">③ サーバーと照合</div>
+    <div class="note" id="loginNote">ログイン中のアカウントで、サーバーに同じ記録があるかを確認します（読み取りのみ）。</div>
+    <button class="btn" id="btnCheck" onclick="checkServer()">🔍 サーバーと照合する</button>
+    <div id="result" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card" id="regCard" style="display:none">
+    <div class="ct">④ サーバーに無い記録だけを登録</div>
+    <div class="note">③で「サーバーに無い」と判定された記録のうち、チェックを付けたものだけを登録します。<b>既にサーバーにある記録は変更しません。</b>同じ内容の記録が別に登録済みのもの（重複の可能性）は、最初はチェックを外してあります。</div>
+    <button class="btn p" id="btnReg" onclick="registerMissing()">⬆ チェックした記録を登録する</button>
+  </div>
+
+  <button class="btn" onclick="location.href='index.html'">← アプリに戻る</button>
+</div>
+
+<script>
+const SUPABASE_URL='https://gbjqyjfocjohppivfjns.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_64o_B0D_sjfh6vxm8PWtDg_6H_QRbTH';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const fmt=n=>Number(n||0).toLocaleString('ja-JP');
+const pad2=n=>String(n).padStart(2,'0');
+let snapshot=null, candidates=[], verdicts=new Map(), me=null, prof=null;
+
+// 端末内のデータを読む（読み取りのみ）
+function readLS(k){ try{ const v=localStorage.getItem(k); return v==null?null:JSON.parse(v); }catch(e){ return localStorage.getItem(k); } }
+async function readIDB(){
+  try{
+    if(!window.indexedDB) return null;
+    if(indexedDB.databases){ const dbs=await indexedDB.databases(); if(!dbs.some(d=>d.name==='staffback_v2')) return null; }
+    const d=await new Promise((res,rej)=>{ const r=indexedDB.open('staffback_v2'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); r.onupgradeneeded=()=>{ r.transaction.abort(); rej(new Error('none')); }; });
+    if(!d.objectStoreNames.contains('records')){ d.close(); return null; }
+    const all=await new Promise((res,rej)=>{ const q=d.transaction('records').objectStore('records').getAll(); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); });
+    d.close(); return all;
+  }catch(e){ return null; }
+}
+function norm(r,src){
+  if(!r) return null;
+  if(r.store_id!==undefined) r={id:r.id,storeId:r.store_id,storeName:r.store_name,date:r.date,staff:r.staff,guest:r.guest,amount:r.amount,rate:r.rate,dohan:r.dohan,dohanCount:r.dohan_count,back:r.back,createdAt:r.created_at,updatedAt:r.updated_at,createdBy:r.created_by,deletedAt:r.deleted_at};
+  if(!r.id||!r.date) return null;
+  return {...r,id:Number(r.id),amount:Number(r.amount),rate:Number(r.rate),back:Number(r.back),dohanCount:r.dohanCount||0,_src:src};
+}
+async function collect(){
+  const keys=[]; for(let i=0;i<localStorage.length;i++) keys.push(localStorage.key(i));
+  const data={}; keys.filter(k=>/^staff_back/.test(k)).forEach(k=>data[k]=readLS(k));
+  const authKey=keys.find(k=>/^sb-.*-auth-token$/.test(k));
+  let account=null; if(authKey){ try{ const t=JSON.parse(localStorage.getItem(authKey)); account=(t&&t.user&&t.user.email)||null; }catch(e){} }
+  const idb=await readIDB();
+  snapshot={format:'staffback-device-rescue',version:1,savedAt:new Date().toISOString(),origin:location.origin,userAgent:navigator.userAgent,account,localStorage:data,indexedDBRecords:idb||[]};
+  // 救出候補（未送信の可能性があるもの）
+  const list=[]; const push=(r,src)=>{ const n=norm(r,src); if(n && !n.deletedAt) list.push(n); };
+  (Array.isArray(data.staff_back_pending_v1)?data.staff_back_pending_v1:[]).forEach(x=>{ if(x&&x.op==='upsert') push(x.payload,'送信待ち(旧)'); });
+  (Array.isArray(data.staff_back_pending_v1_migrated)?data.staff_back_pending_v1_migrated:[]).forEach(x=>{ if(x&&x.op==='upsert') push(x.payload,'送信待ち(旧・控え)'); });
+  (Array.isArray(data.staff_back_outbox_v2)?data.staff_back_outbox_v2:[]).forEach(x=>{ if(x&&x.op==='insert') push(x.row,'送信待ち'); });
+  (Array.isArray(data.staff_back_cache_v1)?data.staff_back_cache_v1:[]).forEach(x=>push(x,'端末の表示データ(旧)'));
+  (Array.isArray(data.staff_back_v2)?data.staff_back_v2:[]).forEach(x=>push(x,'端末のみの旧データ'));
+  (Array.isArray(data.staff_back_discarded_v2)?data.staff_back_discarded_v2:[]).forEach(x=>{ if(x&&x.op==='insert') push(x.row,'取り消し済みの控え'); });
+  const byId=new Map(); list.forEach(r=>{ const c=byId.get(r.id); if(!c) byId.set(r.id,r); else if(!c._src.includes(r._src)) c._src+='・'+r._src; });
+  candidates=[...byId.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);
+  return {data,account,idb};
+}
+function renderSummary(info){
+  const d=info.data; const cnt=k=>Array.isArray(d[k])?d[k].length:0;
+  const months={}; candidates.forEach(r=>{ const m=r.date.slice(0,7); months[m]=(months[m]||0)+1; });
+  document.getElementById('summary').innerHTML=`
+   <div class="kv"><span>ログイン中のアカウント</span><b>${info.account||'（ログインしていません）'}</b></div>
+   <div class="kv"><span>送信待ち（旧バージョン）</span><b class="${cnt('staff_back_pending_v1')?'ng':''}">${cnt('staff_back_pending_v1')}件</b></div>
+   <div class="kv"><span>送信待ち（新バージョン）</span><b class="${cnt('staff_back_outbox_v2')?'ng':''}">${cnt('staff_back_outbox_v2')}件</b></div>
+   <div class="kv"><span>端末の表示用データ（旧）</span><b>${cnt('staff_back_cache_v1')}件</b></div>
+   <div class="kv"><span>端末だけにある古いデータ</span><b>${cnt('staff_back_v2')}件</b></div>
+   <div class="kv"><span>端末の表示用データ（新）</span><b>${info.idb?info.idb.length:0}件</b></div>
+   <div class="kv"><span>照合の対象（重なりを除く）</span><b>${candidates.length}件</b></div>
+   <div style="font-size:14px;color:var(--mu);margin-top:6px">${Object.keys(months).sort().map(m=>`${m}：${months[m]}件`).join('　')||''}</div>`;
+}
+function saveFile(){
+  const text=JSON.stringify(snapshot,null,1);
+  const d=new Date(); const name=`端末データ救出_${(snapshot.account||'未ログイン').replace(/@.*/,'')}_${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}.json`;
+  try{ const b=new Blob([text],{type:'application/json'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); }
+  catch(e){ showCopy(); }
+}
+function showCopy(){ const t=document.getElementById('copybox'); t.style.display='block'; t.value=JSON.stringify(snapshot); t.select(); }
+
+const key=r=>[r.storeId,r.date,r.staff,r.guest,Number(r.amount),Number(r.rate),Number(r.dohanCount||0)].join('|');
+async function checkServer(){
+  const out=document.getElementById('result');
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){ out.innerHTML='<div class="ng">ログインしていません。アプリでログインしてから、もう一度このページを開いてください。</div>'; return; }
+  me=session.user;
+  const {data:p}=await sb.from('profiles').select('role,store_id').eq('id',me.id).single(); prof=p;
+  if(!candidates.length){ out.innerHTML='<div class="ok">照合の対象になるデータはありません。</div>'; return; }
+  out.innerHTML='照合中…';
+  try{
+    // 1) 同じIDの記録がサーバーにあるか
+    const ids=candidates.map(r=>r.id); const found=new Map();
+    for(let i=0;i<ids.length;i+=150){ const {data,error}=await sb.from('records').select('id,deleted_at').in('id',ids.slice(i,i+150)); if(error) throw error; (data||[]).forEach(x=>found.set(Number(x.id),x)); }
+    // 2) 同じ内容の記録（別ID）がサーバーにあるか：対象の営業日の記録を取得して比較
+    const dates=[...new Set(candidates.map(r=>r.date))]; const sameKeys=new Map();
+    for(let i=0;i<dates.length;i+=30){ const {data,error}=await sb.from('records').select('id,store_id,date,staff,guest,amount,rate,dohan_count,deleted_at').in('date',dates.slice(i,i+30)).is('deleted_at',null).limit(1000); if(error) throw error;
+      (data||[]).forEach(x=>{ const k=[x.store_id,x.date,x.staff,x.guest,Number(x.amount),Number(x.rate),Number(x.dohan_count||0)].join('|'); sameKeys.set(k,(sameKeys.get(k)||0)+1); }); }
+    verdicts=new Map();
+    candidates.forEach(r=>{
+      if(!r.storeId && prof && prof.store_id) r.storeId=prof.store_id;
+      const f=found.get(r.id);
+      if(f) verdicts.set(r.id, f.deleted_at?{k:'deleted',t:'サーバーにあり（削除済み）',c:'wa'}:{k:'exists',t:'サーバーに保存済み',c:'ok'});
+      else if(sameKeys.get(key(r))) verdicts.set(r.id,{k:'same',t:'同じ内容の記録あり（重複の可能性）',c:'wa'});
+      else verdicts.set(r.id,{k:'missing',t:'サーバーに無い',c:'ng'});
+    });
+    renderResult();
+  }catch(e){ out.innerHTML='<div class="ng">照合できませんでした。通信状態を確認して、もう一度お試しください。</div>'; }
+}
+function renderResult(){
+  const c={exists:0,deleted:0,same:0,missing:0}; candidates.forEach(r=>c[verdicts.get(r.id).k]++);
+  const rows=candidates.map(r=>{ const v=verdicts.get(r.id); const can=v.k==='missing'||v.k==='same';
+    return `<tr><td>${can?`<input type="checkbox" class="rk" value="${r.id}" ${v.k==='missing'?'checked':''}>`:''}</td><td>${r.date}</td><td>${r.staff}</td><td>${r.guest}</td><td style="text-align:right">${fmt(r.amount)}</td><td>${r.rate}%</td><td style="text-align:right">${fmt(r.back)}</td><td class="${v.c}">${v.t}</td><td style="color:var(--mu)">${r._src}</td></tr>`; }).join('');
+  document.getElementById('result').innerHTML=`
+    <div class="kv"><span>サーバーに保存済み</span><b class="ok">${c.exists}件</b></div>
+    <div class="kv"><span>サーバーにあり（削除済み）</span><b>${c.deleted}件</b></div>
+    <div class="kv"><span>同じ内容の記録あり（重複の可能性）</span><b class="wa">${c.same}件</b></div>
+    <div class="kv"><span>サーバーに無い</span><b class="ng">${c.missing}件</b></div>
+    <div class="tw" style="margin-top:10px"><table><tr><th></th><th>営業日</th><th>担当</th><th>お客様</th><th>売上</th><th>率</th><th>バック</th><th>判定</th><th>見つかった場所</th></tr>${rows}</table></div>`;
+  document.getElementById('regCard').style.display=(c.missing+c.same)?'block':'none';
+}
+async function registerMissing(){
+  const ids=[...document.querySelectorAll('.rk:checked')].map(x=>Number(x.value));
+  if(!ids.length){ alert('登録する記録にチェックを付けてください'); return; }
+  const list=candidates.filter(r=>ids.includes(r.id));
+  const sum=list.reduce((s,r)=>s+Number(r.back||0),0);
+  if(!confirm(`${list.length}件（バック合計 ${fmt(sum)}円）をサーバーに登録します。\n既にサーバーにある記録は変更しません。よろしいですか？`)) return;
+  const btn=document.getElementById('btnReg'); btn.disabled=true; btn.textContent='登録中…';
+  let ok=0, ng=0;
+  for(const r of list){
+    const now=new Date().toISOString();
+    const row={id:r.id,store_id:r.storeId,store_name:r.storeName||'',date:r.date,staff:r.staff||'未設定',guest:r.guest||'未設定',amount:Number(r.amount),rate:Number(r.rate),dohan:!!r.dohan,dohan_count:r.dohanCount||0,back:Number(r.back),year:Number(r.date.slice(0,4)),month:Number(r.date.slice(5,7)),created_at:r.createdAt||now,updated_at:r.updatedAt||r.createdAt||now,created_by:r.createdBy||me.id};
+    const {error}=await sb.from('records').upsert(row,{onConflict:'id',ignoreDuplicates:true});
+    if(error) ng++; else ok++;
+  }
+  btn.disabled=false; btn.textContent='⬆ チェックした記録を登録する';
+  alert(`登録：${ok}件${ng?`／失敗：${ng}件（締め済みの月・権限などを確認してください）`:''}`);
+  await checkServer();
+}
+(async()=>{
+  const info=await collect(); renderSummary(info);
+  const {data:{session}}=await sb.auth.getSession();
+  document.getElementById('loginNote').innerHTML = session ? `ログイン中：<b>${session.user.email}</b>。サーバーに同じ記録があるかを確認します（読み取りのみ）。` : '<span class="ng">ログインしていません。</span>②のファイル保存はできます。照合するには、アプリでログインしてからこのページを開いてください。';
+})();
+</script>
+</body>
+</html>

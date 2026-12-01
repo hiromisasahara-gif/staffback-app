@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>全データのバックアップ｜スタッフバック管理</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f7f7f7;--sf:#fff;--bd:#e0e0e0;--tx:#1f1f1f;--mu:#5f6368;--ac:#9c7a2e;--gn:#1e8e3e;--rd:#c5221f;}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:'Noto Sans JP',-apple-system,sans-serif;font-size:16px;line-height:1.6}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}h1{font-size:22px;margin:0 0 6px}.sub{color:var(--mu);font-size:14px;margin-bottom:16px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}.ct{font-weight:700;font-size:17px;margin-bottom:8px}
+.btn{width:100%;background:#fff;border:2px solid var(--bd);border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:8px;font-family:inherit}
+.btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.btn:disabled{opacity:.45}
+input{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;font-size:16px;margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid #eee;padding:5px 4px;text-align:left}td.n{text-align:right}
+.ok{color:var(--gn);font-weight:700}.ng{color:var(--rd);font-weight:700}.note{background:#fafafa;border:1px solid var(--bd);border-radius:10px;padding:12px;font-size:14px;color:var(--mu)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🗄️ 全データのバックアップ</h1>
+  <div class="sub">サーバーの全データを読み取り、この端末にファイルとして保存します。<b>データの変更・削除は一切しません。</b>管理者アカウントで使うと3店舗すべて、店舗アカウントではその店舗の分だけが保存されます。</div>
+
+  <div class="card" id="loginCard" style="display:none">
+    <div class="ct">ログイン</div>
+    <input type="text" id="em" placeholder="メールアドレス" autocomplete="username">
+    <input type="password" id="pw" placeholder="パスワード" autocomplete="current-password">
+    <button class="btn p" onclick="doLogin()">ログイン</button>
+    <div id="lerr" class="ng" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card" id="mainCard" style="display:none">
+    <div class="ct">① サーバーから読み込む</div>
+    <div id="who" class="note"></div>
+    <button class="btn p" id="btnLoad" onclick="loadAll()">⬇ 全データを読み込む</button>
+    <div id="prog" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="saveCard" style="display:none">
+    <div class="ct">② 端末に保存</div>
+    <div class="note">保存したファイルは「ファイル」アプリでiCloud Driveに移すか、ご自身宛てに送るなどして、この端末以外にも保管してください。</div>
+    <button class="btn p" onclick="saveJSON()">⬇ 全データ（JSON・復元用）を保存</button>
+    <button class="btn" onclick="saveCSV()">⬇ 売上記録（CSV・Excel用）を保存</button>
+    <div id="sum" style="margin-top:12px"></div>
+  </div>
+
+  <button class="btn" onclick="location.href='index.html'">← アプリに戻る</button>
+</div>
+<script>
+const sb=window.supabase.createClient('https://gbjqyjfocjohppivfjns.supabase.co','sb_publishable_64o_B0D_sjfh6vxm8PWtDg_6H_QRbTH');
+const TABLES=['records','stores','profiles','staff_members','customers','visits','bottles','bottle_brands','bottle_history','bottle_disposals','audit_logs','month_closings','records_history'];
+const pad2=n=>String(n).padStart(2,'0'); const fmt=n=>Number(n||0).toLocaleString('ja-JP');
+let dump=null, me=null;
+async function init(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){ document.getElementById('loginCard').style.display='block'; return; }
+  me=session.user; document.getElementById('mainCard').style.display='block';
+  document.getElementById('who').innerHTML=`ログイン中：<b>${me.email}</b>`;
+}
+async function doLogin(){
+  const {error}=await sb.auth.signInWithPassword({email:document.getElementById('em').value.trim(),password:document.getElementById('pw').value});
+  if(error){ document.getElementById('lerr').textContent='メールアドレスかパスワードが違います'; return; }
+  document.getElementById('loginCard').style.display='none'; init();
+}
+async function fetchAll(t){
+  const out=[]; let from=0;
+  while(true){
+    const {data,error}=await sb.from(t).select('*').order('id',{ascending:true}).range(from,from+999);
+    if(error){ if(/does not exist|column .*id|42P01|42703/.test(error.message+error.code)){ const r=await sb.from(t).select('*').range(from,from+999); if(r.error) return {error:r.error}; out.push(...r.data); if(r.data.length<1000) break; from+=1000; continue; } return {error}; }
+    out.push(...data); prog(`${t}：${out.length.toLocaleString()}件`);
+    if(data.length<1000) break; from+=1000;
+  }
+  return {rows:out};
+}
+function prog(t){ document.getElementById('prog').textContent='読み込み中… '+t; }
+async function loadAll(){
+  const btn=document.getElementById('btnLoad'); btn.disabled=true;
+  dump={format:'staffback-full-backup',version:1,savedAt:new Date().toISOString(),account:me.email,tables:{},counts:{},errors:{}};
+  for(const t of TABLES){
+    const r=await fetchAll(t);
+    if(r.error){ dump.errors[t]=r.error.message; continue; }
+    dump.tables[t]=r.rows; dump.counts[t]=r.rows.length;
+  }
+  // 件数の照合：サーバーの件数と読み込んだ件数
+  const check=[];
+  for(const t of ['records','customers','bottles']){
+    const {count,error}=await sb.from(t).select('*',{count:'exact',head:true});
+    if(!error && count!=null) check.push([t,count,dump.counts[t]]);
+  }
+  dump.verify=check;
+  document.getElementById('prog').innerHTML='<span class="ok">✓ 読み込み完了</span>';
+  btn.disabled=false; renderSummary(); document.getElementById('saveCard').style.display='block';
+}
+function renderSummary(){
+  const rec=dump.tables.records||[]; const stores=Object.fromEntries((dump.tables.stores||[]).map(s=>[s.id,s.name]));
+  const g={}; rec.filter(r=>!r.deleted_at).forEach(r=>{ const k=(stores[r.store_id]||r.store_name)+'|'+r.year+'-'+pad2(r.month); const v=g[k]||(g[k]={n:0,back:0}); v.n++; v.back+=Number(r.back)||0; });
+  const rows=Object.keys(g).sort().map(k=>{ const [s,m]=k.split('|'); return `<tr><td>${s}</td><td>${m}</td><td class="n">${g[k].n}件</td><td class="n">${fmt(g[k].back)}円</td></tr>`; }).join('');
+  const cnt=Object.entries(dump.counts).map(([t,n])=>`${t} ${n.toLocaleString()}件`).join('／');
+  const ver=(dump.verify||[]).map(([t,a,b])=>`${t}：サーバー${a}件・保存${b}件 ${a===b?'<span class="ok">一致</span>':'<span class="ng">不一致</span>'}`).join('<br>');
+  const err=Object.keys(dump.errors).length?`<div class="note">読み込めなかった表：${Object.keys(dump.errors).join('、')}（改修前は存在しない表です）</div>`:'';
+  document.getElementById('sum').innerHTML=`<div class="note">${cnt}</div><div style="margin:8px 0">${ver}</div>${err}
+   <div class="ct" style="margin-top:10px">売上記録（削除済みを除く）店舗・月別</div><table><tr><th>店舗</th><th>年月</th><th>件数</th><th>バック合計</th></tr>${rows}</table>`;
+}
+function dl(text,name,mime){ const b=new Blob([text],{type:mime}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); }
+function stamp(){ const d=new Date(); return d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'_'+pad2(d.getHours())+pad2(d.getMinutes()); }
+function saveJSON(){ dl(JSON.stringify(dump),`スタッフバック_全データ_${stamp()}.json`,'application/json'); }
+function saveCSV(){
+  const stores=Object.fromEntries((dump.tables.stores||[]).map(s=>[s.id,s.name]));
+  const esc=v=>{ const s=v==null?'':String(v); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+  const head=['ID','店舗','営業日','担当','お客様','売上','付与率(%)','同伴','同伴人数','バック','状態','登録日時','更新日時','削除日時','削除者'];
+  const rows=(dump.tables.records||[]).slice().sort((a,b)=>String(a.date).localeCompare(b.date)||a.id-b.id).map(r=>[r.id,stores[r.store_id]||r.store_name,r.date,r.staff,r.guest,r.amount,r.rate,r.dohan?'あり':'なし',r.dohan_count,r.back,r.deleted_at?'削除済み':'有効',r.created_at,r.updated_at,r.deleted_at,r.deleted_by_email]);
+  dl('﻿'+[head,...rows].map(a=>a.map(esc).join(',')).join('\r\n'),`スタッフバック_売上記録_${stamp()}.csv`,'text/csv;charset=utf-8');
+}
+init();
+</script>
+</body>
+</html>
