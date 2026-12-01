@@ -2,7 +2,7 @@
 // オフラインでも起動できるように、アプリの土台ファイルを保存(キャッシュ)します。
 // データそのもの(売上記録)はキャッシュしません。データは localStorage / Supabase に保存されます。
 
-const CACHE_VERSION = 'staff-back-v3';
+const CACHE_VERSION = 'staff-back-v4';
 const CORE_ASSETS = [
   './',
   './index.html',

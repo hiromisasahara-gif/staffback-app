@@ -245,6 +245,13 @@ tr:last-child td{border-bottom:none;}
 .sync-dot{width:8px;height:8px;border-radius:50%;background:var(--gn);flex-shrink:0;}
 .sync-dot.off{background:var(--mu);}
 .sync-dot.pending{background:var(--ac);}
+.sync-dot.err{background:var(--rd);}
+.sync-status.st-err{color:var(--rd);font-weight:700;}
+.sync-status.st-pending{color:var(--ac2);font-weight:700;}
+.ob-item{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff;font-size:15px;line-height:1.6;}
+.pend-badge{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--ac);border-radius:8px;padding:1px 6px;margin-left:4px;vertical-align:middle;}
+.pend-badge.bad{background:var(--rd);}
+.bx:disabled,.bsave:disabled{opacity:.45;cursor:not-allowed;}
 .store-row{display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid #ededed;gap:10px;}
 .store-row:last-child{border-bottom:none;}
 .store-row-name{font-size:17px;font-weight:700;}
@@ -334,10 +341,10 @@ tr:last-child td{border-bottom:none;}
   <div class="field" id="del-store-filter" style="display:none">
     <select class="fsel" id="del-store-sel" style="width:100%" onchange="renderDeletedRecords()"></select>
   </div>
-  <div class="dnote">💡 削除された記録の内容・削除日時・削除した担当者を確認できます。ここから復元はできません。</div>
+  <div class="dnote">💡 削除された記録の内容・削除日時・削除した担当者を確認できます。管理者は「復元」で元に戻せます。</div>
   <div class="card" style="padding:0;overflow:hidden" id="del-card">
     <div class="tw">
-      <table><thead><tr><th>削除日時</th><th>店舗</th><th>日付</th><th>スタッフ</th><th>お客様</th><th>売上</th><th>バック</th><th>同伴</th><th>削除者</th></tr></thead>
+      <table><thead><tr><th>削除日時</th><th>店舗</th><th>日付</th><th>スタッフ</th><th>お客様</th><th>売上</th><th>バック</th><th>同伴</th><th>削除者</th><th></th></tr></thead>
       <tbody id="del-body"></tbody></table>
     </div>
   </div>
@@ -412,6 +419,7 @@ tr:last-child td{border-bottom:none;}
       <div class="hv-title" id="hv-detail-title">-</div>
     </div>
     <div class="kpi-grid" id="hv-detail-kpi"></div>
+    <div class="dbar" id="hv-detail-tools"></div>
     <div class="card" style="padding:0;overflow:hidden" id="hv-detail-card">
       <div class="tw">
         <table><thead><tr><th>日付</th><th>スタッフ</th><th>お客様</th><th>売上</th><th>同伴</th><th>バック</th><th></th></tr></thead>
@@ -630,9 +638,11 @@ tr:last-child td{border-bottom:none;}
     </div>
     <div class="pvbox" id="m-pv" style="margin-top:12px"></div>
     <div style="font-size:10px;color:var(--mu);margin-top:10px" id="m-meta"></div>
+    <div class="dnote" id="m-lock" style="display:none;margin-top:10px;color:var(--rd)">🔒 この月は締め済みのため修正できません（管理者が締めを解除すると修正できます）</div>
+    <button class="btn-s" id="m-hist" style="margin-top:10px">🕘 この記録の変更履歴</button>
     <div class="mfooter">
       <button class="bcan" onclick="closeEdit()">キャンセル</button>
-      <button class="bsave" onclick="saveEdit()">保　存</button>
+      <button class="bsave" id="m-save" onclick="saveEdit()">保　存</button>
     </div>
   </div>
 </div>
@@ -642,7 +652,7 @@ tr:last-child td{border-bottom:none;}
   <div class="cbox">
     <div class="ci">🗑️</div>
     <div class="cm">この記録を削除しますか？</div>
-    <div class="cs">削除後は元に戻せません</div>
+    <div class="cs">削除した記録は「削除履歴」に残り、管理者が復元できます</div>
     <div class="cbs">
       <button class="cng" onclick="closeConf()">キャンセル</button>
       <button class="cok" id="conf-ok">削　除</button>
@@ -671,19 +681,30 @@ tr:last-child td{border-bottom:none;}
     <div class="mt">設定 <span class="me">SETTINGS</span></div>
 
     <div class="settings-sec">
-      <div class="settings-sec-t">データのバックアップ</div>
-      <div class="settings-note">端末を機種変更する前や、念のため定期的に「書き出し」をしておくと安心です。</div>
+      <div class="settings-sec-t">☁ クラウド同期</div>
+      <div class="cloud-status" id="cf-status">-</div>
+      <button class="btn-s" onclick="flushQueue(true)" style="margin-top:10px">今すぐ同期</button>
+      <button class="btn-s" onclick="closeSettings();openOutbox()" style="margin-top:10px">📤 未送信データを見る<span id="ob-count"></span></button>
+      <button class="btn-s" onclick="syncFromServer({full:true}).then(afterDataChange)" style="margin-top:10px">🔄 全データを読み込み直す</button>
+    </div>
+
+    <div class="settings-sec">
+      <div class="settings-sec-t">データのバックアップ・書き出し</div>
+      <div class="settings-note">「書き出し（JSON）」には、まだ送信されていないデータも含まれます。定期的に書き出して、iCloudなど端末の外に保存しておくと安心です。</div>
       <div class="dbar" style="margin-bottom:0">
         <button class="bx ex" onclick="exportData()">⬇ 書き出し（JSON）</button>
         <button class="bx im" onclick="document.getElementById('imp2').click()">⬆ 読み込み（JSON）</button>
         <input type="file" id="imp2" accept=".json" style="display:none" onchange="importData(event)">
       </div>
-    </div>
-
-    <div class="settings-sec">
-      <div class="settings-sec-t">☁ クラウド同期</div>
-      <div class="cloud-status" id="cf-status">-</div>
-      <button class="btn-s" onclick="flushQueue(true)" style="margin-top:10px">今すぐ同期</button>
+      <div class="field" style="margin-top:14px"><label>CSV書き出し（店舗・月を選択）</label>
+        <select class="fsel" id="csv-store" style="width:100%;margin-bottom:8px;display:none"></select>
+        <input type="month" id="csv-month">
+      </div>
+      <div class="dbar" style="margin-bottom:0">
+        <button class="bx ex" onclick="exportCSVFromSettings()">⬇ その月のCSV</button>
+        <button class="bx ex" onclick="exportAllCSV()">⬇ 全期間のCSV</button>
+      </div>
+      <button class="btn-s" onclick="location.href='rescue.html'" style="margin-top:10px">🛟 端末内データの確認・救出ページ</button>
     </div>
 
     <div class="settings-sec" id="settings-admin-sec" style="display:none">
@@ -692,7 +713,8 @@ tr:last-child td{border-bottom:none;}
       <div id="ad-store-list"></div>
       <div class="field" style="margin-top:14px"><label>新しい店舗名</label><input type="text" id="ad-new-store" placeholder="例：〇〇店"></div>
       <button class="btn-s" onclick="addStore()">＋ 店舗を追加</button>
-      <button class="btn-s" onclick="closeSettings();openDeletedHistory()" style="margin-top:10px">🗑️ 削除履歴を見る</button>
+      <button class="btn-s" onclick="closeSettings();openDeletedHistory()" style="margin-top:10px">🗑️ 削除履歴・復元</button>
+      <button class="btn-s" onclick="closeSettings();openBackups()" style="margin-top:10px">🗄️ 自動バックアップ（毎日）・復元</button>
     </div>
 
     <div class="settings-sec">
@@ -714,6 +736,37 @@ tr:last-child td{border-bottom:none;}
     <button onclick="document.getElementById('install-banner').style.display='none'" style="background:none;border:none;color:var(--mu);font-size:20px;cursor:pointer;padding:4px;min-width:36px;min-height:36px">✕</button>
   </div>
   <button id="install-btn" style="display:none;width:100%;margin-top:10px;background:var(--ac);border:none;border-radius:10px;padding:12px;min-height:48px;color:#fff;font-family:'Noto Sans JP',sans-serif;font-size:15px;font-weight:700;cursor:pointer;">インストール</button>
+</div>
+
+<!-- 未送信データ一覧 -->
+<div class="mo" id="ob-mo" onclick="if(event.target===this)closeOutbox()">
+  <div class="mb">
+    <div class="mh"></div>
+    <div class="mt">未送信データ <span class="me">OUTBOX</span></div>
+    <div class="dnote">ここにあるデータは、この端末に保存されています。クラウドへの保存が確認できると、一覧から自動で消えます。</div>
+    <div id="ob-body"></div>
+    <button class="btn-s" onclick="flushOutbox(true).then(openOutbox)" style="margin-top:12px">今すぐ送信する</button>
+    <button class="btn-s" onclick="closeOutbox()" style="margin-top:10px">閉じる</button>
+  </div>
+</div>
+<!-- 変更履歴 -->
+<div class="mo" id="rh-mo" onclick="if(event.target===this)closeRecordHistory()">
+  <div class="mb">
+    <div class="mh"></div>
+    <div class="mt">変更履歴 <span class="me">HISTORY</span></div>
+    <div id="rh-body"></div>
+    <button class="btn-s" onclick="closeRecordHistory()" style="margin-top:12px">閉じる</button>
+  </div>
+</div>
+<!-- 自動バックアップ -->
+<div class="mo" id="bk-mo" onclick="if(event.target===this)closeBackups()">
+  <div class="mb">
+    <div class="mh"></div>
+    <div class="mt">自動バックアップ <span class="me">BACKUP</span></div>
+    <div class="dnote">毎日 午前4時に、全データのバックアップを自動で作成しています（14日分＋毎月1日分を12か月保存）。JSON・CSVで端末に保存できます。「戻す」は、消えてしまった記録だけを戻し、今ある記録は変更しません。</div>
+    <div id="bk-body"></div>
+    <button class="btn-s" onclick="closeBackups()" style="margin-top:12px">閉じる</button>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -739,7 +792,7 @@ let currentPage='home',hvView='years',hvYear=null,hvMonth=null,statY=new Date().
 const COLORS=['#9c7a2e','#1e8e3e','#1a56db','#c5221f','#8e44ad','#c9770a','#0e8f7f','#c2185b','#5a8f1f','#a5720b'];
 
 // ── マルチ店舗・認証まわりの状態 ──
-let session=null, myProfile=null, stores=[], adminStoreFilter='all', pendingQueue=[], adminStoreChart=null, realtimeChannel=null;
+let session=null, myProfile=null, stores=[], adminStoreFilter='all', adminStoreChart=null, realtimeChannel=null;
 function activeRecs(){
   if(myProfile && myProfile.role==='admin' && adminStoreFilter!=='all'){
     return recs.filter(r=>r.storeId===adminStoreFilter);
@@ -751,7 +804,7 @@ function storeNameById(id){ const s=stores.find(x=>x.id===id); return s?s.name:'
 function pad2(n){return String(n).padStart(2,'0');}
 function f50(n){return Math.floor(n/50)*50;}
 function fmt(n){return Number(n).toLocaleString('ja-JP');}
-function today(){return new Date().toISOString().split('T')[0];}
+function today(){const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());}
 function calcBack(amt,rate,dh,cnt){let b=amt*.9;if(dh)b-=3000*cnt;return f50(Math.max(0,b)*(rate/100));}
 function pvHTML(amt,rate,dh,cnt){
   if(!amt||!rate)return '';
@@ -804,16 +857,6 @@ function normalizeRecord(r){
     createdBy: r.createdBy || (session ? session.user.id : null)
   };
 }
-// SK は「クラウドから取得した内容のオフライン閲覧用キャッシュ」。正式なデータはSupabase側。
-function loadLocalCache(){ try{ recs=JSON.parse(localStorage.getItem(SK))||[]; }catch{ recs=[]; } }
-function cacheLocal(){ try{ localStorage.setItem(SK,JSON.stringify(recs)); }catch(e){} }
-function save(){ cacheLocal(); }
-function migrateRecs(){ recs = recs.map(normalizeRecord); }
-
-function loadQueue(){ try{ pendingQueue=JSON.parse(localStorage.getItem(QK))||[]; }catch{ pendingQueue=[]; } }
-function saveQueue(){ try{ localStorage.setItem(QK,JSON.stringify(pendingQueue)); }catch(e){} }
-function queueOp(op,payload){ pendingQueue.push({op,payload,ts:Date.now()}); saveQueue(); updateSyncStatus(); }
-
 // 変更後に「今表示している画面」だけを再描画する
 function afterDataChange(){
   updateDL();
@@ -892,7 +935,7 @@ function renderHome(){
   if(!recent.length){el.innerHTML='<div class="empty"><div class="ei">📝</div>まだ記録がありません<br>「入力」から登録してみましょう</div>';return;}
   el.innerHTML=recent.map(r=>`<div class="ri" style="cursor:pointer" onclick="openEdit(${r.id})">
     <div class="rin">
-      <div class="rnm">${isAdmin?(r.storeName||'')+' ・ ':''}${r.staff}<span style="color:var(--mu);font-weight:400"> ／ ${r.guest}</span></div>
+      <div class="rnm">${isAdmin?(r.storeName||'')+' ・ ':''}${r.staff}${pendBadge(r)}<span style="color:var(--mu);font-weight:400"> ／ ${r.guest}</span></div>
       <div class="rmt">${r.date}${r.dohan?' ・ 同伴'+r.dohanCount+'名':''}</div>
     </div>
     <div class="rv">${fmt(r.back)}<small>円</small></div>
@@ -1032,9 +1075,15 @@ function addRecord(){
   }
   const now=new Date().toISOString();
   const [yy,mm]=date.split('-').map(Number);
-  const rec={id:Date.now(),storeId,storeName,date,staff:staff||'未設定',guest:guest||'未設定',amount:amt,rate:eRate,dohan:dh,dohanCount:dh?cnt:0,back:calcBack(amt,eRate,dh,cnt),year:yy,month:mm,createdAt:now,updatedAt:now,createdBy:session.user.id};
-  recs.push(rec);
-  cacheLocal();afterDataChange();persistNew(rec);
+  if(isClosed(storeId,yy,mm)){ toast(`${yy}年${mm}月は締め済みのため登録できません`,'var(--rd)'); return; }
+  if(addingNow) return;
+  const rec={id:newId(),storeId,storeName,date,staff:staff||'未設定',guest:guest||'未設定',amount:amt,rate:eRate,dohan:dh,dohanCount:dh?cnt:0,back:calcBack(amt,eRate,dh,cnt),year:yy,month:mm,createdAt:now,updatedAt:now,createdBy:session.user.id};
+  // 同じ内容の記録が既にある場合は確認（二重入力の防止）
+  const twin=recs.find(r=>r.storeId===rec.storeId&&r.date===rec.date&&r.staff===rec.staff&&r.guest===rec.guest&&Number(r.amount)===rec.amount&&Number(r.rate)===rec.rate&&(r.dohanCount||0)===rec.dohanCount);
+  if(twin && !confirm(`同じ内容の記録が既に登録されています。\n${twin.date} ${twin.staff}／${twin.guest} ${fmt(twin.amount)}円\n\nもう1件登録しますか？`)) return;
+  addingNow=true;
+  if(!queueInsert(rec)){ addingNow=false; toast('✕ 端末に保存できませんでした。もう一度お試しください','var(--rd)'); return; }
+  rebuildRecs(); afterDataChange();
   saveLastEntryDate(date);
   document.getElementById('e-amt').value='';
   document.getElementById('e-staff').value='';
@@ -1045,8 +1094,11 @@ function addRecord(){
   document.querySelectorAll('#erg .rb').forEach(b=>b.classList.remove('active'));
   eRate=null;document.getElementById('pvc').style.display='none';
   document.getElementById('e-date').value=getDefaultEntryDate();
-  toast('✓ 登録しました');
+  toast('端末に保存しました。送信中…','var(--ac)');
+  setTimeout(()=>{ addingNow=false; },600);
+  flushOutbox().then(()=>reportSaveResult(rec.id,'登録しました'));
 }
+let addingNow=false;
 function updateDL(){
   document.getElementById('sdl').innerHTML=[...new Set(recs.map(r=>r.staff))].map(s=>`<option value="${s}">`).join('');
   document.getElementById('gdl').innerHTML=[...new Set(recs.map(r=>r.guest))].map(g=>`<option value="${g}">`).join('');
@@ -1094,7 +1146,14 @@ function backToMonths(){ hvView='months'; renderHistory(); }
 function openHistorySearch(){ hvView='search'; renderHistory(); }
 function renderHistoryDetail(){
   const y=hvYear, m=hvMonth;
-  document.getElementById('hv-detail-title').textContent=y+'年'+m+'月';
+  const sidNow=myProfile.role==='admin'?adminStoreFilter:myProfile.storeId;
+  const lockedNow=sidNow&&sidNow!=='all'&&isClosed(sidNow,Number(y),Number(m));
+  document.getElementById('hv-detail-title').textContent=y+'年'+m+'月'+(lockedNow?' 🔒締め済み':'');
+  const tools=document.getElementById('hv-detail-tools');
+  if(tools){
+    tools.innerHTML=`<button class="bx ex" onclick="exportMonthCSV(${y},${m})">⬇ この月のCSV</button>`+
+      (myProfile.role==='admin'?(sidNow&&sidNow!=='all'?`<button class="bx im" onclick="toggleMonthClose('${sidNow}',${y},${m})">${lockedNow?'🔓 締めを解除':'🔒 この月を締める'}</button>`:`<button class="bx im" disabled title="店舗を選ぶと締められます">🔒 締め（店舗を選択）</button>`):'');
+  }
   const pf=y+'-'+pad2(m);
   const list=activeRecs().filter(r=>r.date.startsWith(pf)).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
   const totalSales=list.reduce((s,r)=>s+r.amount,0);
@@ -1127,11 +1186,12 @@ function renderHistoryDetail(){
 }
 function canDelete(){ return !!myProfile; } // 自店舗のみ表示されるため、スタッフの削除も安全
 // 管理者が「全店舗」表示のときだけ、店舗名をスタッフ名の前に添える
+function pendBadge(r){ return r._pending ? ` <span class="pend-badge ${r._pending==='pending'?'':'bad'}">${r._pending==='pending'?'未送信':'要確認'}</span>` : ''; }
 function staffCellLabel(r){
   if(myProfile && myProfile.role==='admin' && adminStoreFilter==='all'){
-    return `<span style="color:var(--mu);font-weight:400">${r.storeName||''} ・</span> ${r.staff}`;
+    return `<span style="color:var(--mu);font-weight:400">${r.storeName||''} ・</span> ${r.staff}${pendBadge(r)}`;
   }
-  return r.staff;
+  return r.staff+pendBadge(r);
 }
 
 // ── 検索（元の履歴画面） ──
@@ -1181,9 +1241,11 @@ function askDel(id){
   document.body.style.overflow='hidden';
   document.getElementById('conf-ok').onclick=()=>{
     const rec=recs.find(r=>r.id===delId);
-    recs=recs.filter(r=>r.id!==delId);
-    cacheLocal();closeConf();afterDataChange();toast('削除しました','var(--rd)');
-    if(rec) persistSoftDelete(rec);
+    closeConf();
+    if(!rec) return;
+    if(isClosed(rec.storeId,rec.year,rec.month)){ toast('締め済みの月のため削除できません','var(--rd)'); return; }
+    queueDelete(rec); rebuildRecs(); afterDataChange();
+    flushOutbox().then(()=>reportSaveResult(rec.id,'削除しました'));
   };
 }
 function closeConf(){document.getElementById('conf-dlg').classList.remove('open');document.body.style.overflow='';}
@@ -1191,6 +1253,10 @@ function closeConf(){document.getElementById('conf-dlg').classList.remove('open'
 // EDIT
 function openEdit(id){
   const r=recs.find(x=>x.id===id);if(!r)return;
+  const locked=isClosed(r.storeId,r.year,r.month);
+  document.getElementById('m-lock').style.display=locked?'block':'none';
+  document.getElementById('m-save').disabled=locked;
+  document.getElementById('m-hist').onclick=()=>openRecordHistory(id);
   editId=id;mRate=r.rate;
   document.getElementById('m-date').value=r.date;
   document.getElementById('m-staff').value=r.staff;
@@ -1222,9 +1288,11 @@ function saveEdit(){
   if(!amt||!mRate){toast('金額と付与率を入力してください','var(--rd)');return;}
   const dateVal=document.getElementById('m-date').value||recs[idx].date;
   const [yy,mm]=dateVal.split('-').map(Number);
+  if(isClosed(recs[idx].storeId,recs[idx].year,recs[idx].month)||isClosed(recs[idx].storeId,yy,mm)){ toast('締め済みの月のため修正できません','var(--rd)'); return; }
   recs[idx]={...recs[idx],date:dateVal,staff:document.getElementById('m-staff').value.trim()||recs[idx].staff,guest:document.getElementById('m-guest').value.trim()||recs[idx].guest,amount:amt,rate:mRate,dohan:dh,dohanCount:dh?cnt:0,back:calcBack(amt,mRate,dh,cnt),year:yy,month:mm,updatedAt:new Date().toISOString()};
-  cacheLocal();closeEdit();afterDataChange();toast('✓ 修正しました','var(--ac)');
-  persistUpdate(recs[idx]);
+  const edited=recs[idx];
+  queueUpdate(edited); rebuildRecs(); closeEdit(); afterDataChange();
+  flushOutbox().then(()=>reportSaveResult(edited.id,'修正しました'));
 }
 document.getElementById('mrg').addEventListener('click',e=>{
   const b=e.target.closest('.rb');if(!b)return;
@@ -1234,54 +1302,6 @@ document.getElementById('mrg').addEventListener('click',e=>{
 document.getElementById('m-dh').addEventListener('change',()=>{document.getElementById('m-dhs').classList.toggle('on',document.getElementById('m-dh').checked);updateMP();});
 document.getElementById('m-amt').addEventListener('input',updateMP);
 document.getElementById('m-dhc').addEventListener('input',updateMP);
-
-// EXPORT / IMPORT
-function exportData(){
-  if(!recs.length){toast('データがありません','var(--rd)');return;}
-  const json=JSON.stringify(recs,null,2);
-  const now=new Date();
-  const fname='staff_back_'+now.getFullYear()+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0')+'.json';
-  try{
-    const blob=new Blob([json],{type:'application/json'});
-    const url=URL.createObjectURL(blob);
-    const a=document.createElement('a');
-    a.href=url;a.download=fname;
-    document.body.appendChild(a);a.click();document.body.removeChild(a);
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-    toast('✓ 書き出しました','var(--ac)');
-  }catch(e){
-    document.getElementById('ex-ta').value=json;
-    document.getElementById('ex-mo').classList.add('open');
-    document.body.style.overflow='hidden';
-    setTimeout(()=>document.getElementById('ex-ta').select(),300);
-  }
-}
-function copyEx(){
-  const ta=document.getElementById('ex-ta');ta.select();
-  if(navigator.clipboard){navigator.clipboard.writeText(ta.value).then(()=>toast('✓ コピーしました','var(--gn)')).catch(()=>{try{document.execCommand('copy');toast('✓ コピーしました','var(--gn)');}catch(e){toast('手動でコピーしてください','var(--rd)');}});}
-  else{try{document.execCommand('copy');toast('✓ コピーしました','var(--gn)');}catch(e){toast('手動でコピーしてください','var(--rd)');}}
-}
-function importData(event){
-  const file=event.target.files[0];if(!file)return;
-  const reader=new FileReader();
-  reader.onload=function(e){
-    try{
-      const data=JSON.parse(e.target.result);
-      if(!Array.isArray(data))throw new Error();
-      const ids=new Set(recs.map(r=>r.id));
-      const newR=data.filter(r=>!ids.has(r.id)).map(normalizeRecord);
-      if(!newR.length){toast('新しいデータがありません','var(--ac)');}
-      else{
-        recs=[...recs,...newR].sort((a,b)=>a.date.localeCompare(b.date));
-        cacheLocal();afterDataChange();
-        newR.forEach(r=>persistNew(r));
-        toast('✓ '+newR.length+'件 読み込みました','var(--gn)');
-      }
-    }catch{toast('読み込みに失敗しました','var(--rd)');}
-    event.target.value='';
-  };
-  reader.readAsText(file);
-}
 
 // ── 集計：タブ切替 ──
 // ── お客様ランキング ──
@@ -1869,77 +1889,600 @@ function renderGuestRepeat(){
 }
 // renderGuestSales は「お客様ランキング」の売上ランキングに統合したため削除
 
+// =====================================================================
+// v2 データ保全レイヤー
+//  ・入力はまず端末内の「送信箱」に保存 → サーバー保存を確認できた時点で送信箱から消す
+//  ・送信箱はログアウト・アプリ更新・再読み込みでも消さない
+//  ・同じIDの再送信はサーバー側で無視（重複登録しない・上書きしない）
+//  ・編集／削除は版番号(version)付き。他端末が先に変更していたら上書きせず「競合」として残す
+//  ・読み込みは1,000件ずつのページ送り＋差分同期（10万件以上に対応）。端末内キャッシュはIndexedDB
+//  ・読み込み後にサーバー側の集計と照合し、件数・バック合計の一致を確認
+// =====================================================================
+const APP_VERSION='2.0.0';
+const OUTBOX_KEY='staff_back_outbox_v2';
+const LEGACY_QUEUE_BACKUP_KEY='staff_back_pending_v1_migrated';
+const DISCARD_KEY='staff_back_discarded_v2';
+const PAGE_SIZE=1000;
+
+let serverMap=new Map();   // サーバーで確認済みの記録（削除済みも含む）
+let allRecs=new Map();     // serverMap＋送信箱の内容を重ねたもの
+let outbox=[];             // 送信箱
+let closings=[];           // 締め済みの月
+let flushing=false, syncing=false, lastIssuedId=0;
+let syncInfo={lastSyncAt:null, verified:null, mismatch:[], total:0, phase:'', error:null, serverReady:true};
+
+// ── ID：端末・ミリ秒・乱数から作る（端末をまたいでも重ならない） ──
+function newId(){
+  let id=Date.now()*1000+Math.floor(Math.random()*1000);
+  if(id<=lastIssuedId) id=lastIssuedId+1;
+  lastIssuedId=id; return id;
+}
+
 // ── データ列変換（recs のキャメルケース ⇔ Supabaseのスネークケース） ──
 function toRow(r){ return {id:r.id,store_id:r.storeId,store_name:r.storeName,date:r.date,staff:r.staff,guest:r.guest,amount:r.amount,rate:r.rate,dohan:r.dohan,dohan_count:r.dohanCount||0,back:r.back,year:r.year,month:r.month,created_at:r.createdAt,updated_at:r.updatedAt,created_by:r.createdBy,deleted_at:r.deletedAt||null,deleted_by:r.deletedBy||null,deleted_by_email:r.deletedByEmail||null}; }
-function fromRow(row){ return {id:row.id,storeId:row.store_id,storeName:row.store_name,date:row.date,staff:row.staff,guest:row.guest,amount:row.amount,rate:row.rate,dohan:row.dohan,dohanCount:row.dohan_count||0,back:row.back,year:row.year,month:row.month,createdAt:row.created_at,updatedAt:row.updated_at,createdBy:row.created_by,deletedAt:row.deleted_at,deletedBy:row.deleted_by,deletedByEmail:row.deleted_by_email}; }
+function insertRow(r){ const x=toRow(r); delete x.deleted_at; delete x.deleted_by; delete x.deleted_by_email; return x; }
+function fromRow(row){ return {id:Number(row.id),storeId:row.store_id,storeName:row.store_name,date:row.date,staff:row.staff,guest:row.guest,amount:Number(row.amount),rate:Number(row.rate),dohan:!!row.dohan,dohanCount:row.dohan_count||0,back:Number(row.back),year:row.year,month:row.month,createdAt:row.created_at,updatedAt:row.updated_at,createdBy:row.created_by,deletedAt:row.deleted_at||null,deletedBy:row.deleted_by||null,deletedByEmail:row.deleted_by_email||null,version:row.version||1,syncedAt:row.synced_at||null}; }
+function editFields(r){ return {date:r.date,staff:r.staff,guest:r.guest,amount:r.amount,rate:r.rate,dohan:r.dohan,dohan_count:r.dohanCount||0,back:r.back,year:r.year,month:r.month,updated_at:r.updatedAt}; }
 
-// ── 保存処理（Supabaseへ送信。失敗したら端末内に一時保存して後で自動送信） ──
-async function persistNew(rec){
-  try{ const {error}=await sb.from('records').insert(toRow(rec)); if(error)throw error; updateSyncStatus(); }
-  catch(e){ queueOp('upsert',rec); toast('⚠ オフラインのため一時保存しました（後で自動送信）','var(--ac)'); }
+// ── 端末内キャッシュ（IndexedDB） ──
+let _idb=null;
+function idbOpen(){
+  if(_idb) return Promise.resolve(_idb);
+  return new Promise((res,rej)=>{
+    if(!window.indexedDB) return rej(new Error('IndexedDB unavailable'));
+    const rq=indexedDB.open('staffback_v2',1);
+    rq.onupgradeneeded=()=>{ const d=rq.result; if(!d.objectStoreNames.contains('records')) d.createObjectStore('records',{keyPath:'id'}); if(!d.objectStoreNames.contains('meta')) d.createObjectStore('meta'); };
+    rq.onsuccess=()=>{ _idb=rq.result; res(_idb); };
+    rq.onerror=()=>rej(rq.error);
+  });
 }
-async function persistUpdate(rec){
-  try{ const {error}=await sb.from('records').upsert(toRow(rec)); if(error)throw error; updateSyncStatus(); }
-  catch(e){ queueOp('upsert',rec); toast('⚠ オフラインのため一時保存しました（後で自動送信）','var(--ac)'); }
+async function idbTx(store,mode,fn){
+  const d=await idbOpen();
+  return new Promise((res,rej)=>{ const tx=d.transaction(store,mode); const st=tx.objectStore(store); const out=fn(st); tx.oncomplete=()=>res(out&&out.result!==undefined?out.result:out); tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error); });
 }
-// 削除は物理削除ではなく soft delete（deleted_at / deleted_by を記録するUPDATE）
-async function persistSoftDelete(rec){
-  const payload={...rec, deletedAt:new Date().toISOString(), deletedBy:session.user.id, deletedByEmail:session.user.email};
-  try{
-    const {error}=await sb.from('records').update({deleted_at:payload.deletedAt,deleted_by:payload.deletedBy,deleted_by_email:payload.deletedByEmail}).eq('id',rec.id);
-    if(error) throw error;
-    updateSyncStatus();
-  }catch(e){ queueOp('softdelete',payload); toast('⚠ オフラインのため削除予約しました（後で自動反映）','var(--ac)'); }
-}
-async function flushQueue(manual){
-  if(!pendingQueue.length){ if(manual)toast('保留中のデータはありません','var(--ac)'); return; }
-  const remaining=[];
-  for(const item of pendingQueue){
+async function cachePut(list){ try{ await idbTx('records','readwrite',st=>{ list.forEach(r=>st.put(r)); }); }catch(e){} }
+async function cacheGetAll(){ try{ const d=await idbOpen(); return await new Promise((res,rej)=>{ const rq=d.transaction('records').objectStore('records').getAll(); rq.onsuccess=()=>res(rq.result||[]); rq.onerror=()=>rej(rq.error); }); }catch(e){ return null; } }
+async function cacheClear(){ try{ await idbTx('records','readwrite',st=>st.clear()); await idbTx('meta','readwrite',st=>st.clear()); }catch(e){} }
+async function metaGet(k){ try{ const d=await idbOpen(); return await new Promise(res=>{ const rq=d.transaction('meta').objectStore('meta').get(k); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>res(undefined); }); }catch(e){ return undefined; } }
+async function metaSet(k,v){ try{ await idbTx('meta','readwrite',st=>st.put(v,k)); }catch(e){} }
+
+// ── 旧キャッシュ（localStorage）：IndexedDBが使えない端末の予備 ──
+function loadLocalCache(){ try{ return (JSON.parse(localStorage.getItem(SK))||[]); }catch{ return []; } }
+function cacheLocal(){ /* v2ではIndexedDBに保存。旧キーは書き換えない */ }
+function save(){}
+function migrateRecs(){}
+
+// ── 送信箱 ──
+function loadOutbox(){
+  try{ outbox=JSON.parse(localStorage.getItem(OUTBOX_KEY))||[]; }catch{ outbox=[]; }
+  // 旧バージョンの送信待ち（staff_back_pending_v1）を引き継ぐ。元データは別キーに控えてから空にする
+  let legacy=[]; try{ legacy=JSON.parse(localStorage.getItem(QK))||[]; }catch{ legacy=[]; }
+  if(legacy.length){
     try{
-      if(item.op==='upsert'){ const {error}=await sb.from('records').upsert(toRow(item.payload)); if(error)throw error; }
-      else if(item.op==='softdelete'){ const {error}=await sb.from('records').update({deleted_at:item.payload.deletedAt,deleted_by:item.payload.deletedBy,deleted_by_email:item.payload.deletedByEmail}).eq('id',item.payload.id); if(error)throw error; }
-    }catch(e){ remaining.push(item); }
+      const prev=JSON.parse(localStorage.getItem(LEGACY_QUEUE_BACKUP_KEY)||'[]');
+      localStorage.setItem(LEGACY_QUEUE_BACKUP_KEY, JSON.stringify(prev.concat(legacy)));
+    }catch(e){}
+    const have=new Set(outbox.map(x=>x.oid));
+    legacy.forEach(x=>{
+      const p=x.payload||{}; const oid='L'+(x.ts||0)+'_'+p.id;
+      if(have.has(oid)) return;
+      if(x.op==='softdelete') outbox.push({oid,op:'delete',id:Number(p.id),baseVersion:null,fields:{deleted_at:p.deletedAt||new Date().toISOString(),deleted_by:p.deletedBy||null,deleted_by_email:p.deletedByEmail||null},status:'pending',ts:x.ts||Date.now(),tries:0,legacy:true});
+      else if(p.id) outbox.push({oid,op:'insert',id:Number(p.id),row:insertRow(normalizeRecord(p)),status:'pending',ts:x.ts||Date.now(),tries:0,legacy:true});
+    });
+    saveOutbox();
+    try{ localStorage.setItem(QK,'[]'); }catch(e){}
   }
-  pendingQueue=remaining; saveQueue(); updateSyncStatus();
-  if(remaining.length===0 && pendingQueue!==null){ if(manual) toast('✓ 同期しました','var(--gn)'); }
 }
+function saveOutbox(){
+  try{ localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox)); return true; }
+  catch(e){ toast('⚠ 端末の保存領域がいっぱいです。設定から書き出しをしてください','var(--rd)'); return false; }
+}
+function loadDiscarded(){ try{ return JSON.parse(localStorage.getItem(DISCARD_KEY))||[]; }catch{ return []; } }
+function addDiscarded(item,reason){
+  const list=loadDiscarded(); list.push({...item,discardedAt:new Date().toISOString(),reason});
+  try{ localStorage.setItem(DISCARD_KEY, JSON.stringify(list.slice(-1000))); }catch(e){}
+}
+// 互換用（旧コードからの呼び出し）
+function loadQueue(){ loadOutbox(); }
+function saveQueue(){ saveOutbox(); }
+
+function outboxFor(id){ return outbox.filter(x=>x.id===id); }
+function queueInsert(rec){
+  const it={oid:'N'+rec.id,op:'insert',id:rec.id,row:insertRow(rec),status:'pending',ts:Date.now(),tries:0};
+  outbox.push(it);
+  if(!saveOutbox()){ outbox=outbox.filter(x=>x!==it); return false; }
+  return true;
+}
+function queueUpdate(rec){
+  const fields=editFields(rec);
+  const ins=outbox.find(x=>x.id===rec.id && x.op==='insert');
+  if(ins){ ins.row={...ins.row,...fields}; if(ins.status!=='pending'){ ins.status='pending'; ins.err=null; } return saveOutbox(); }
+  const upd=outbox.find(x=>x.id===rec.id && x.op==='update' && x.status==='pending');
+  if(upd){ upd.fields={...upd.fields,...fields}; return saveOutbox(); }
+  const prior=outboxFor(rec.id).length>0;
+  const base=serverMap.get(rec.id);
+  outbox.push({oid:'U'+rec.id+'_'+Date.now(),op:'update',id:rec.id,baseVersion:prior?'chain':(base?base.version:null),fields,status:'pending',ts:Date.now(),tries:0});
+  return saveOutbox();
+}
+function queueDelete(rec){
+  const ins=outbox.find(x=>x.id===rec.id && x.op==='insert');
+  if(ins){
+    // まだサーバーに届いていない記録の削除：送信箱から外し、控えに残す
+    outboxFor(rec.id).forEach(x=>addDiscarded(x,'送信前に削除'));
+    outbox=outbox.filter(x=>x.id!==rec.id); return saveOutbox();
+  }
+  const prior=outboxFor(rec.id).length>0;
+  const base=serverMap.get(rec.id);
+  outbox.push({oid:'D'+rec.id+'_'+Date.now(),op:'delete',id:rec.id,baseVersion:prior?'chain':(base?base.version:null),
+    fields:{deleted_at:new Date().toISOString(),deleted_by:session.user.id,deleted_by_email:session.user.email},status:'pending',ts:Date.now(),tries:0});
+  return saveOutbox();
+}
+function queueRestore(rec, fieldsOverride){
+  const base=serverMap.get(rec.id);
+  outbox.push({oid:'R'+rec.id+'_'+Date.now(),op:fieldsOverride?'update':'restore',id:rec.id,baseVersion:outboxFor(rec.id).length?'chain':(base?base.version:null),
+    fields:fieldsOverride||{deleted_at:null,deleted_by:null,deleted_by_email:null},status:'pending',ts:Date.now(),tries:0});
+  return saveOutbox();
+}
+
+// ── 表示用の記録一覧を作り直す（サーバー確認済み＋送信箱） ──
+function rebuildRecs(){
+  const m=new Map(serverMap);
+  for(const it of outbox){
+    if(it.op==='insert'){ const r=fromRow(it.row); r._pending=it.status; r.version=0; m.set(r.id,r); continue; }
+    const b=m.get(it.id); if(!b) continue;
+    const merged=fromRow({...toRow(b),...it.fields,version:b.version,synced_at:b.syncedAt});
+    merged._pending=it.status;
+    if(it.op==='delete' && !merged.deletedAt) merged.deletedAt=new Date().toISOString();
+    m.set(it.id,merged);
+  }
+  allRecs=m;
+  recs=[]; for(const r of m.values()){ if(!r.deletedAt) recs.push(r); }
+}
+
+// ── エラーの分類：再送で直るもの（通信・一時障害・ログイン切れ）と、直らないもの ──
+function classifyError(error){
+  const code=String((error&&error.code)||''); const msg=String((error&&(error.message||error.details))||'');
+  if(code==='P0001' || /MONTH_CLOSED/.test(msg)) return {status:'error',msg:'締め済みの月のため保存できません（管理者が締めを解除すると送信できます）'};
+  if(code==='42501' || /row-level security|FORBIDDEN|permission denied/i.test(msg)) return {status:'error',msg:'この店舗のデータを保存する権限がありません'};
+  if(code==='PGRST301' || code==='401' || /JWT|jwt|token|401/i.test(msg)){ refreshSessionSoon(); return {retry:true,msg:'ログインの有効期限切れ（自動で再ログインを試みます）'}; }
+  if(/^(22|23)/.test(code)) return {status:'error',msg:'入力内容をサーバーが受け付けませんでした（'+msg+'）'};
+  if(code==='42703' || code==='PGRST204' || code==='42883'){ syncInfo.serverReady=false; return {retry:true,msg:'サーバーの更新が未適用です'}; }
+  return {retry:true,msg:'通信できませんでした（自動で再送信します）'};
+}
+let _refreshing=null;
+function refreshSessionSoon(){
+  if(_refreshing) return _refreshing;
+  _refreshing=sb.auth.refreshSession().catch(()=>{}).finally(()=>{ setTimeout(()=>{_refreshing=null;},5000); });
+  return _refreshing;
+}
+function sameContent(row,want){
+  const keys=['store_id','date','staff','guest','amount','rate','dohan','dohan_count','back'];
+  return keys.every(k=>String(row[k])===String(want[k]) || Number(row[k])===Number(want[k]));
+}
+function fieldsApplied(row,fields){
+  return Object.keys(fields).filter(k=>k!=='updated_at' && k!=='deleted_at').every(k=>{
+    const a=row[k], b=fields[k];
+    if(a==null||b==null) return (a==null)===(b==null);
+    return String(a)===String(b) || Number(a)===Number(b);
+  }) && (!('deleted_at' in fields) || (fields.deleted_at==null)===(row.deleted_at==null));
+}
+function acceptServerRow(row){
+  const r=fromRow(row); const cur=serverMap.get(r.id);
+  if(!cur || (r.version||0)>=(cur.version||0)){ serverMap.set(r.id,r); cachePut([r]); }
+  return r;
+}
+
+// ── 1件送る ──
+async function sendItem(it){
+  try{
+    if(it.op==='insert'){
+      // 旧バージョンから引き継いだ未送信データは、同じ内容の記録が既にあれば止めて確認する（再入力との重複防止）
+      if(it.legacy && !it.forceInsert){
+        const w=it.row;
+        const {data:twin,error:e1}=await sb.from('records').select('*').eq('store_id',w.store_id).eq('date',w.date).eq('staff',w.staff).eq('guest',w.guest).eq('amount',w.amount).is('deleted_at',null).neq('id',w.id).limit(1);
+        if(e1) return classifyError(e1);
+        if(twin && twin.length){ const {data:self}=await sb.from('records').select('id').eq('id',w.id).maybeSingle();
+          if(!self) return {status:'conflict',msg:'同じ内容の記録がサーバーに既にあります（重複の可能性）',server:twin[0],dupContent:true}; }
+      }
+      const {error}=await sb.from('records').upsert(it.row,{onConflict:'id',ignoreDuplicates:true});
+      if(error) return classifyError(error);
+      const {data,error:e2}=await sb.from('records').select('*').eq('id',it.id).maybeSingle();
+      if(e2) return classifyError(e2);
+      if(!data) return {status:'error',msg:'サーバーで保存を確認できませんでした（権限を確認してください）'};
+      if(!sameContent(data,it.row)){
+        acceptServerRow(data);
+        return {status:'conflict',msg:'同じIDの別の内容がサーバーにあります',server:data};
+      }
+      acceptServerRow(data); return {ok:true};
+    }
+    let base=it.baseVersion;
+    if(base==='chain' || base==null){
+      const {data:cur,error:e0}=await sb.from('records').select('*').eq('id',it.id).maybeSingle();
+      if(e0) return classifyError(e0);
+      if(!cur) return {status:'error',msg:'記録が見つからないか、権限がありません'};
+      acceptServerRow(cur);
+      if(fieldsApplied(cur,it.fields)) return {ok:true};
+      if(base==null && it.legacy && it.op!=='delete') return {status:'conflict',msg:'旧バージョンからの変更です。内容を確認してください',server:cur};
+      base=cur.version;
+    }
+    const {data,error}=await sb.from('records').update(it.fields).eq('id',it.id).eq('version',base).select('*');
+    if(error) return classifyError(error);
+    if(data && data.length===1){ acceptServerRow(data[0]); return {ok:true}; }
+    const {data:cur,error:e3}=await sb.from('records').select('*').eq('id',it.id).maybeSingle();
+    if(e3) return classifyError(e3);
+    if(!cur) return {status:'error',msg:'記録が見つからないか、権限がありません'};
+    acceptServerRow(cur);
+    if(fieldsApplied(cur,it.fields)) return {ok:true};   // 前回の送信が届いていた
+    return {status:'conflict',msg:'他の端末で先に変更されています（上書きしていません）',server:cur};
+  }catch(e){
+    return {retry:true,msg:'通信できませんでした（自動で再送信します）'};
+  }
+}
+
+// ── 送信箱をまとめて送る（同時に2回は動かない） ──
+async function flushOutbox(manual){
+  if(flushing || !session){ updateSyncStatus(); return; }
+  if(!outbox.length){ if(manual) toast('送信待ちのデータはありません','var(--ac)'); updateSyncStatus(); return; }
+  flushing=true; updateSyncStatus();
+  const blocked=new Set(); let sent=0, stopped=false;
+  try{
+    for(const it of [...outbox]){
+      if(!outbox.includes(it)) continue;
+      if(blocked.has(it.id)) continue;
+      if(it.status==='conflict' || (it.status==='error' && !manual)){ blocked.add(it.id); continue; }
+      const r=await sendItem(it);
+      if(r.ok){ outbox=outbox.filter(x=>x!==it); sent++; saveOutbox(); continue; }
+      blocked.add(it.id);
+      it.tries=(it.tries||0)+1; it.err=r.msg; it.lastTry=new Date().toISOString();
+      if(r.retry){ it.status='pending'; saveOutbox(); stopped=true; break; }
+      it.status=r.status; if(r.server) it.server=r.server; if(r.dupContent) it.dupContent=true; saveOutbox();
+    }
+  }finally{
+    flushing=false; rebuildRecs(); afterDataChange();
+  }
+  if(manual){
+    if(!outbox.length) toast('✓ すべてクラウドに保存しました','var(--gn)');
+    else if(stopped) toast('⚠ 通信できません。端末に保存したまま、後で自動送信します','var(--ac)');
+    else toast('⚠ 確認が必要なデータがあります（未送信データ一覧）','var(--rd)');
+  }
+  return {sent,left:outbox.length};
+}
+async function flushQueue(manual){ await flushOutbox(manual); if(manual) await syncFromServer(); }
+
+// ── サーバーから読み込む（1,000件ずつ・差分のみ） ──
+async function syncFromServer(opts){
+  opts=opts||{};
+  if(syncing || !session) return;
+  syncing=true; syncInfo.phase='読み込み中…'; syncInfo.error=null; updateSyncStatus();
+  try{
+    const cacheUser=await metaGet('userId');
+    let full=!!opts.full;
+    if(cacheUser && cacheUser!==session.user.id){ await cacheClear(); serverMap=new Map(); full=true; }
+    let since=full?null:await metaGet('lastSynced');
+    if(!since) full=true;
+    // 差分は2分前から取り直す（同時書き込みの取りこぼし防止）
+    let curTs=full?'1970-01-01T00:00:00+00:00':new Date(new Date(since).getTime()-120000).toISOString();
+    let curId=0, maxTs=since||null, got=0;
+    const target=full?new Map():serverMap; const changed=[];
+    while(true){
+      const {data,error}=await sb.from('records').select('*')
+        .or(`synced_at.gt."${curTs}",and(synced_at.eq."${curTs}",id.gt.${curId})`)
+        .order('synced_at',{ascending:true}).order('id',{ascending:true}).limit(PAGE_SIZE);
+      if(error) throw error;
+      const list=(data||[]).map(fromRow);
+      for(const r of list){ const c=target.get(r.id); if(!c || (r.version||0)>=(c.version||0)){ target.set(r.id,r); changed.push(r); } }
+      got+=list.length;
+      if(list.length){ const last=data[data.length-1]; curTs=last.synced_at; curId=Number(last.id); if(!maxTs || last.synced_at>maxTs) maxTs=last.synced_at; }
+      syncInfo.phase=`読み込み中…（${got.toLocaleString()}件）`; updateSyncStatus();
+      if(list.length<PAGE_SIZE) break;
+    }
+    if(full){ serverMap=target; await cacheClear(); await cachePut([...serverMap.values()]); }
+    else if(changed.length){ await cachePut(changed); }
+    await metaSet('userId',session.user.id);
+    if(maxTs) await metaSet('lastSynced',maxTs);
+    await loadClosings();
+    syncInfo.lastSyncAt=new Date().toISOString(); syncInfo.serverReady=true;
+    rebuildRecs();
+    // サーバー側の集計と照合。合わなければ全件を読み直してもう一度照合
+    let mm=await verifyWithServer();
+    if(mm && mm.length && !full){ syncing=false; return await syncFromServer({full:true}); }
+    syncInfo.verified = mm===null ? null : mm.length===0;
+    syncInfo.mismatch = mm||[];
+  }catch(e){
+    syncInfo.error=classifyError(e).msg;
+    if(!serverMap.size) await loadFromCache();
+  }finally{
+    syncing=false; syncInfo.phase=''; rebuildRecs(); updateDL(); updateSyncStatus();
+  }
+}
+function curTsMin(since){ return new Date(new Date(since).getTime()-120000).toISOString(); }
+async function loadFromCache(){
+  const list=await cacheGetAll();
+  if(list && list.length){ serverMap=new Map(list.map(r=>[r.id,r])); }
+  else if(!serverMap.size){ const old=loadLocalCache(); serverMap=new Map(old.map(r=>{ const n=normalizeRecord(r); n.version=n.version||1; return [n.id,n]; })); }
+  rebuildRecs();
+}
+async function verifyWithServer(){
+  try{
+    const {data,error}=await sb.rpc('records_summary',{});
+    if(error) return null;
+    const local=new Map();
+    for(const r of serverMap.values()){ if(r.deletedAt) continue; const k=r.storeId+'|'+r.year+'|'+r.month; const v=local.get(k)||{n:0,back:0}; v.n++; v.back+=Number(r.back)||0; local.set(k,v); }
+    const mm=[]; let total=0;
+    for(const s of (data||[])){ const k=s.store_id+'|'+s.year+'|'+s.month; const v=local.get(k)||{n:0,back:0}; total+=Number(s.n);
+      if(Number(s.n)!==v.n || Math.round(Number(s.back_sum))!==Math.round(v.back)) mm.push({store:storeNameById(s.store_id),year:s.year,month:s.month,server:Number(s.n),local:v.n}); local.delete(k); }
+    for(const [k,v] of local){ if(v.n){ const [sid,y,m]=k.split('|'); mm.push({store:storeNameById(sid),year:+y,month:+m,server:0,local:v.n}); } }
+    syncInfo.total=total; return mm;
+  }catch(e){ return null; }
+}
+async function loadRecordsFromCloud(){ await syncFromServer(); }
+
+// ── 締め ──
+async function loadClosings(){
+  try{ const {data,error}=await sb.from('month_closings').select('*'); if(!error) closings=data||[]; }catch(e){}
+}
+function isClosed(storeId,y,m){ return closings.some(c=>c.store_id===storeId && Number(c.year)===Number(y) && Number(c.month)===Number(m)); }
+async function toggleMonthClose(storeId,y,m){
+  if(!myProfile || myProfile.role!=='admin') return;
+  if(!storeId || storeId==='all'){ toast('締めは店舗ごとに行います。店舗を選んでください','var(--rd)'); return; }
+  const closed=isClosed(storeId,y,m);
+  const pend=outbox.filter(x=>{ const r=allRecs.get(x.id); return r && r.storeId===storeId && r.year===y && r.month===m; }).length;
+  if(!closed && pend){ toast(`この月に送信待ちが${pend}件あります。送信後に締めてください`,'var(--rd)'); return; }
+  if(!confirm(closed?`${storeNameById(storeId)} ${y}年${m}月の締めを解除しますか？\n解除すると修正・削除ができるようになります。`:`${storeNameById(storeId)} ${y}年${m}月を締めますか？\n締めた月は、解除するまで追加・修正・削除ができなくなります。`)) return;
+  const q = closed ? sb.from('month_closings').delete().eq('store_id',storeId).eq('year',y).eq('month',m)
+                   : sb.from('month_closings').insert({store_id:storeId,year:y,month:m,closed_by_email:session.user.email});
+  const {error}=await q;
+  if(error){ toast('締めの変更に失敗しました（通信を確認してください）','var(--rd)'); return; }
+  await loadClosings(); afterDataChange();
+  toast(closed?'締めを解除しました':'🔒 締めました','var(--gn)');
+}
+
+// ── 同期状態の表示 ──
+function syncCounts(){ const c={pending:0,error:0,conflict:0}; outbox.forEach(x=>{ c[x.status]=(c[x.status]||0)+1; }); return c; }
 function updateSyncStatus(){
   const dot=document.getElementById('sync-status');
   const cf=document.getElementById('cf-status');
-  const label = pendingQueue.length ? `⚠ ${pendingQueue.length}件 送信待ち（自動で再送信します）` : (navigator.onLine ? '☁ クラウドと同期済み' : 'オフライン（保存済みデータを表示中）');
-  const dotClass = pendingQueue.length ? 'pending' : (navigator.onLine ? '' : 'off');
-  if(dot) dot.innerHTML = `<span class="sync-dot ${dotClass}"></span>${label}`;
-  if(cf) cf.textContent = label + (pendingQueue.length?'':'');
+  const c=syncCounts();
+  let cls='', label='';
+  if(c.error||c.conflict){ cls='err'; label=`✕ 保存できていないデータ ${c.error+c.conflict}件（タップして確認）`; }
+  else if(c.pending){ cls='pending'; label = flushing ? `送信中…（残り${c.pending}件）` : (navigator.onLine ? `⚠ 送信待ち ${c.pending}件（自動で再送信します）` : `⚠ オフライン：送信待ち ${c.pending}件（端末に保存済み）`); }
+  else if(syncInfo.phase){ cls='pending'; label=syncInfo.phase; }
+  else if(!navigator.onLine){ cls='off'; label='オフライン（端末に保存済みのデータを表示中）'; }
+  else if(syncInfo.error){ cls='err'; label='⚠ '+syncInfo.error; }
+  else if(syncInfo.verified===false){ cls='err'; label='⚠ サーバーと件数が一致しません（タップして再読み込み）'; }
+  else { label = '✓ すべてクラウドに保存済み' + (syncInfo.verified ? `（サーバーと照合済み・${(syncInfo.total||recs.length).toLocaleString()}件）` : ''); }
+  if(dot){ dot.innerHTML=`<span class="sync-dot ${cls}"></span><span>${label}</span>`; dot.className='sync-status'+(cls?' st-'+cls:''); dot.onclick=openOutbox; dot.style.cursor='pointer'; }
+  if(cf){
+    const last=syncInfo.lastSyncAt?new Date(syncInfo.lastSyncAt).toLocaleString('ja-JP'):'—';
+    cf.innerHTML=`${label}<br><span style="font-size:13px">最終読み込み：${last}　／　アプリ v${APP_VERSION}</span>`;
+  }
+  const badge=document.getElementById('ob-count'); if(badge) badge.textContent=outbox.length?`（${outbox.length}件）`:'';
 }
 
-// ── リアルタイム反映（他の店舗・他端末の入力を自動で受信） ──
+// ── 未送信データ一覧 ──
+function opLabel(op){ return {insert:'新規',update:'修正',delete:'削除',restore:'復元'}[op]||op; }
+function stLabel(s){ return {pending:'送信待ち',error:'保存エラー',conflict:'競合（要確認）'}[s]||s; }
+function openOutbox(){
+  const body=document.getElementById('ob-body');
+  if(!body) return;
+  if(!outbox.length){
+    body.innerHTML='<div class="empty"><div class="ei">✅</div>未送信のデータはありません<br>すべてクラウドに保存されています</div>';
+  } else {
+    body.innerHTML=outbox.map(it=>{
+      const r=it.op==='insert'?fromRow(it.row):(allRecs.get(it.id)||{});
+      const color=it.status==='pending'?'var(--ac)':'var(--rd)';
+      const srv=it.server?`<div style="font-size:13px;color:var(--mu);margin-top:4px">サーバーの内容：${it.server.date} ${it.server.staff}／${it.server.guest} ${fmt(it.server.amount)}円${it.server.deleted_at?'（削除済み）':''}</div>`:'';
+      const btns=it.status==='conflict'
+        ? (it.dupContent
+          ? `<button class="btn-s" style="margin-top:8px" onclick="resolveConflict('${it.oid}','mine')">別の売上なので登録する</button><button class="btn-s" style="margin-top:8px" onclick="resolveConflict('${it.oid}','server')">同じ売上なので登録しない</button>`
+          : `<button class="btn-s" style="margin-top:8px" onclick="resolveConflict('${it.oid}','mine')">自分の変更で上書きする</button><button class="btn-s" style="margin-top:8px" onclick="resolveConflict('${it.oid}','server')">サーバーの内容を残す</button>`)
+        : (it.status==='error' ? `<button class="btn-s" style="margin-top:8px" onclick="retryItem('${it.oid}')">もう一度送信する</button><button class="btn-s" style="margin-top:8px;color:var(--rd)" onclick="discardItem('${it.oid}')">取り消す（控えは残ります）</button>` : '');
+      return `<div class="ob-item"><div style="display:flex;justify-content:space-between;gap:8px"><b>${opLabel(it.op)}：${r.date||''} ${r.staff||''}／${r.guest||''}</b><span style="color:${color};font-weight:700;white-space:nowrap">${stLabel(it.status)}</span></div>
+        <div style="font-size:14px;color:var(--mu)">${r.storeName||''} 売上 ${r.amount!=null?fmt(r.amount):'—'}円 ／ バック ${r.back!=null?fmt(r.back):'—'}円 ／ 入力 ${new Date(it.ts).toLocaleString('ja-JP')}</div>
+        ${it.err?`<div style="font-size:14px;color:${color};margin-top:4px">${it.err}</div>`:''}${srv}${btns}</div>`;
+    }).join('');
+  }
+  document.getElementById('ob-mo').classList.add('open'); document.body.style.overflow='hidden';
+}
+function closeOutbox(){ document.getElementById('ob-mo').classList.remove('open'); document.body.style.overflow=''; }
+async function retryItem(oid){ const it=outbox.find(x=>x.oid===oid); if(!it) return; it.status='pending'; it.err=null; saveOutbox(); await flushOutbox(true); openOutbox(); }
+function discardItem(oid){
+  const it=outbox.find(x=>x.oid===oid); if(!it) return;
+  if(!confirm('この未送信データを取り消しますか？\n（内容は端末内の控えとJSON書き出しに残ります）')) return;
+  addDiscarded(it,'利用者が取り消し'); outbox=outbox.filter(x=>x!==it); saveOutbox(); rebuildRecs(); afterDataChange(); openOutbox();
+}
+async function resolveConflict(oid,choice){
+  const it=outbox.find(x=>x.oid===oid); if(!it) return;
+  if(choice==='server'){ addDiscarded(it,'競合：サーバーの内容を採用'); outbox=outbox.filter(x=>x!==it); saveOutbox(); rebuildRecs(); afterDataChange(); openOutbox(); return; }
+  if(!confirm(it.dupContent?'別の売上として登録します。よろしいですか？':'サーバーの内容を、あなたの変更で上書きします。よろしいですか？')) return;
+  if(it.op==='insert' && it.dupContent){ it.forceInsert=true; delete it.dupContent; }
+  else if(it.op==='insert'){ // ID重複：新しいIDで登録し直す
+    const nid=newId(); it.id=nid; it.row={...it.row,id:nid}; it.oid='N'+nid;
+  } else { it.baseVersion=it.server?Number(it.server.version):'chain'; }
+  it.status='pending'; it.err=null; delete it.server; saveOutbox();
+  await flushOutbox(true); openOutbox();
+}
+
+// ── 変更履歴（1件ごと） ──
+async function openRecordHistory(id){
+  const box=document.getElementById('rh-body'); if(!box) return;
+  box.innerHTML='読み込み中…';
+  document.getElementById('rh-mo').classList.add('open'); document.body.style.overflow='hidden';
+  const {data,error}=await sb.from('records_history').select('*').eq('record_id',id).order('id',{ascending:true});
+  if(error){ box.innerHTML='<div class="dnote">履歴を読み込めませんでした（通信を確認してください）</div>'; return; }
+  if(!data.length){ box.innerHTML='<div class="dnote">この記録の履歴はまだありません（履歴機能の導入前の記録です）</div>'; return; }
+  const isAdmin=myProfile.role==='admin';
+  box.innerHTML=data.map(h=>{
+    const s=h.after||h.before||{};
+    const act={insert:'登録',update:'修正',delete:'削除',restore:'復元',purge:'完全削除'}[h.action]||h.action;
+    const diff = h.action==='update' && h.before && h.after ? ['date','staff','guest','amount','rate','dohan_count','back'].filter(k=>String(h.before[k])!==String(h.after[k])).map(k=>`${k}：${h.before[k]} → ${h.after[k]}`).join('<br>') : '';
+    const canBack = isAdmin && h.before && (h.action==='update'||h.action==='delete');
+    return `<div class="ob-item"><b>${act}</b>　<span style="color:var(--mu);font-size:14px">${new Date(h.created_at).toLocaleString('ja-JP')}　${h.actor_email||''}</span>
+      <div style="font-size:14px">${s.date||''} ${s.staff||''}／${s.guest||''} 売上${s.amount!=null?fmt(s.amount):'—'}円 バック${s.back!=null?fmt(s.back):'—'}円</div>
+      ${diff?`<div style="font-size:13px;color:var(--mu);margin-top:4px">${diff}</div>`:''}
+      ${canBack?`<button class="btn-s" style="margin-top:8px" onclick="revertToHistory(${h.id})">この変更の前の状態に戻す</button>`:''}</div>`;
+  }).join('');
+  window._rhCache=data;
+}
+function closeRecordHistory(){ document.getElementById('rh-mo').classList.remove('open'); document.body.style.overflow=''; }
+async function revertToHistory(hid){
+  const h=(window._rhCache||[]).find(x=>x.id===hid); if(!h||!h.before) return;
+  const rec=allRecs.get(Number(h.record_id)); if(!rec){ toast('記録が見つかりません','var(--rd)'); return; }
+  if(isClosed(rec.storeId,rec.year,rec.month)){ toast('締め済みの月です。先に締めを解除してください','var(--rd)'); return; }
+  if(!confirm('この記録を、変更前の内容に戻しますか？')) return;
+  const b=h.before;
+  queueRestore(rec,{date:b.date,staff:b.staff,guest:b.guest,amount:b.amount,rate:b.rate,dohan:b.dohan,dohan_count:b.dohan_count,back:b.back,deleted_at:b.deleted_at,deleted_by:b.deleted_by,deleted_by_email:b.deleted_by_email,updated_at:new Date().toISOString()});
+  rebuildRecs(); afterDataChange(); closeRecordHistory(); closeEdit();
+  await flushOutbox(); reportSaveResult(rec.id,'元に戻しました');
+}
+
+// ── 保存結果をはっきり表示 ──
+function reportSaveResult(id,doneMsg){
+  const left=outbox.filter(x=>x.id===id);
+  if(!left.length){ toast('✓ '+doneMsg+'（クラウドに保存済み）','var(--gn)'); return 'saved'; }
+  const it=left[0];
+  if(it.status==='pending'){ toast('⚠ 端末に一時保存しました。通信が戻ると自動で送信します','var(--ac)'); return 'pending'; }
+  toast('✕ 保存できませんでした：'+(it.err||''),'var(--rd)'); return 'error';
+}
+
+// ── CSV／JSON 書き出し ──
+function downloadText(text,fname,mime){
+  try{
+    const blob=new Blob([text],{type:mime});
+    const url=URL.createObjectURL(blob); const a=document.createElement('a');
+    a.href=url; a.download=fname; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    return true;
+  }catch(e){
+    document.getElementById('ex-ta').value=text;
+    document.getElementById('ex-mo').classList.add('open'); document.body.style.overflow='hidden';
+    return false;
+  }
+}
+function csvEscape(v){ const s=v==null?'':String(v); return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
+function recordsToCSV(list){
+  const head=['店舗','営業日','担当','お客様','売上','付与率(%)','同伴','同伴人数','バック','状態','登録日時','更新日時','ID'];
+  const rows=list.map(r=>[r.storeName,r.date,r.staff,r.guest,r.amount,r.rate,r.dohan?'あり':'なし',r.dohanCount||0,r.back,r.deletedAt?'削除済み':(r._pending?'未送信':'保存済み'),r.createdAt?new Date(r.createdAt).toLocaleString('ja-JP'):'',r.updatedAt?new Date(r.updatedAt).toLocaleString('ja-JP'):'',r.id]);
+  return '﻿'+[head,...rows].map(a=>a.map(csvEscape).join(',')).join('\r\n');
+}
+function stamp(){ const d=new Date(); return d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate())+'_'+pad2(d.getHours())+pad2(d.getMinutes()); }
+function exportMonthCSV(y,m,storeId){
+  y=y||hvYear; m=m||hvMonth;
+  const sid=storeId || (myProfile.role==='admin'?adminStoreFilter:myProfile.storeId);
+  const pf=y+'-'+pad2(m);
+  const list=recs.filter(r=>r.date.startsWith(pf) && (sid==='all'||!sid||r.storeId===sid)).sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);
+  if(!list.length){ toast('この月の記録がありません','var(--rd)'); return; }
+  const name=(sid==='all'||!sid)?'全店舗':storeNameById(sid);
+  downloadText(recordsToCSV(list),`バック_${name}_${y}年${pad2(m)}月.csv`,'text/csv;charset=utf-8');
+  toast(`✓ CSVを書き出しました（${list.length}件）`,'var(--ac)');
+}
+function exportCSVFromSettings(){
+  const v=document.getElementById('csv-month').value; if(!v){ toast('年月を選んでください','var(--rd)'); return; }
+  const [y,m]=v.split('-').map(Number);
+  const sel=document.getElementById('csv-store'); const sid=sel&&sel.style.display!=='none'?sel.value:myProfile.storeId;
+  exportMonthCSV(y,m,sid);
+}
+function exportAllCSV(){
+  const list=[...allRecs.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id);
+  if(!list.length){ toast('データがありません','var(--rd)'); return; }
+  downloadText(recordsToCSV(list),`バック_全データ_${stamp()}.csv`,'text/csv;charset=utf-8');
+  toast(`✓ CSVを書き出しました（${list.length}件）`,'var(--ac)');
+}
+function exportData(){
+  const payload={format:'staffback-backup',version:2,app:APP_VERSION,exportedAt:new Date().toISOString(),
+    account:session&&session.user?session.user.email:null, role:myProfile?myProfile.role:null, store:myProfile?myProfile.storeName:null,
+    counts:{records:allRecs.size, active:recs.length, outbox:outbox.length},
+    records:[...allRecs.values()], outbox, discarded:loadDiscarded(), closings};
+  if(!payload.records.length && !outbox.length){ toast('データがありません','var(--rd)'); return; }
+  const ok=downloadText(JSON.stringify(payload,null,1),`staff_back_backup_${stamp()}.json`,'application/json');
+  if(ok) toast(`✓ 書き出しました（${payload.records.length}件・未送信${outbox.length}件を含む）`,'var(--ac)');
+}
+function copyEx(){
+  const ta=document.getElementById('ex-ta');ta.select();
+  if(navigator.clipboard){navigator.clipboard.writeText(ta.value).then(()=>toast('✓ コピーしました','var(--gn)')).catch(()=>{try{document.execCommand('copy');toast('✓ コピーしました','var(--gn)');}catch(e){toast('手動でコピーしてください','var(--rd)');}});}
+  else{try{document.execCommand('copy');toast('✓ コピーしました','var(--gn)');}catch(e){toast('手動でコピーしてください','var(--rd)');}}
+}
+// 読み込み：サーバーに無い記録だけを「新規」として送る（既存の記録は上書きしない）
+function importData(event){
+  const file=event.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async function(e){
+    try{
+      const data=JSON.parse(e.target.result);
+      let list=Array.isArray(data)?data:(data.records||[]);
+      if(!Array.isArray(data) && Array.isArray(data.outbox)) data.outbox.filter(x=>x.op==='insert'&&x.row).forEach(x=>list.push(fromRow(x.row)));
+      const seen=new Set();
+      const cand=list.map(r=>r.store_id?fromRow(r):r).filter(r=>r&&r.id&&!r.deletedAt&&!seen.has(r.id)&&seen.add(r.id));
+      const fresh=cand.filter(r=>!allRecs.has(Number(r.id)));
+      if(!fresh.length){ toast('新しいデータはありません（すべて登録済み）','var(--ac)'); event.target.value=''; return; }
+      const dupKey=r=>[r.storeId,r.date,r.staff,r.guest,Number(r.amount),Number(r.rate),r.dohanCount||0].join('|');
+      const existing=new Set(recs.map(dupKey));
+      const same=fresh.filter(r=>existing.has(dupKey(normalizeRecord(r))));
+      if(!confirm(`サーバーに無い記録が${fresh.length}件あります。\n${same.length?`うち${same.length}件は、同じ内容の記録が既にあります（重複の可能性）。\n`:''}登録しますか？（既存の記録は変更しません）`)){ event.target.value=''; return; }
+      let skipSame=false;
+      if(same.length) skipSame=confirm(`同じ内容の記録がある${same.length}件は、登録せずに飛ばしますか？\n［OK］飛ばす　［キャンセル］すべて登録する`);
+      const sameSet=new Set(same.map(r=>r.id));
+      let n=0;
+      for(const raw of fresh){ if(skipSame && sameSet.has(raw.id)) continue; const rec=normalizeRecord({...raw,id:Number(raw.id)}); if(queueInsert(rec)) n++; }
+      rebuildRecs(); afterDataChange();
+      await flushOutbox();
+      toast(`✓ ${n}件を登録待ちに追加しました`,'var(--gn)');
+    }catch(err){ toast('読み込みに失敗しました','var(--rd)'); }
+    event.target.value='';
+  };
+  reader.readAsText(file);
+}
+
+// ── 自動バックアップ（管理者） ──
+async function openBackups(){
+  const box=document.getElementById('bk-body'); box.innerHTML='読み込み中…';
+  document.getElementById('bk-mo').classList.add('open'); document.body.style.overflow='hidden';
+  const {data,error}=await sb.rpc('admin_list_snapshots');
+  if(error){ box.innerHTML='<div class="dnote">バックアップ一覧を読み込めませんでした</div>'; return; }
+  if(!data.length){ box.innerHTML='<div class="dnote">まだ自動バックアップがありません（毎日 午前4時に作成されます）</div>'; return; }
+  box.innerHTML=data.map(s=>`<div class="ob-item"><b>${new Date(s.taken_at).toLocaleString('ja-JP')}</b>　<span style="color:var(--mu)">${s.kind==='daily'?'毎日':s.kind==='migration'?'更新時':'手動'}・売上記録${(s.records||0).toLocaleString()}件</span>
+    <div class="dbar" style="margin:8px 0 0"><button class="bx ex" onclick="downloadSnapshot('${s.taken_at}','json')">⬇ JSON</button><button class="bx ex" onclick="downloadSnapshot('${s.taken_at}','csv')">⬇ CSV</button></div>
+    <button class="btn-s" style="margin-top:8px" onclick="restoreMissing('${s.taken_at}')">この時点にあって、今は消えている記録を戻す</button></div>`).join('');
+}
+function closeBackups(){ document.getElementById('bk-mo').classList.remove('open'); document.body.style.overflow=''; }
+async function downloadSnapshot(ts,kind){
+  toast('準備中…','var(--ac)');
+  const {data,error}=await sb.rpc('admin_get_snapshot',{p_taken_at:ts,p_table:'records'});
+  if(error){ toast('取得できませんでした','var(--rd)'); return; }
+  const list=(data||[]).map(fromRow);
+  const name=new Date(ts).toLocaleString('ja-JP').replace(/[\/: ]/g,'');
+  if(kind==='csv') downloadText(recordsToCSV(list),`自動バックアップ_${name}.csv`,'text/csv;charset=utf-8');
+  else downloadText(JSON.stringify({format:'staffback-backup',version:2,snapshotAt:ts,records:list},null,1),`自動バックアップ_${name}.json`,'application/json');
+  try{ localStorage.setItem('staff_back_last_offsite_backup',new Date().toISOString()); }catch(e){}
+}
+async function restoreMissing(ts){
+  if(!confirm('この時点のバックアップにあって、現在のデータに無い記録だけを戻します。\n今ある記録は一切変更しません。実行しますか？')) return;
+  const {data,error}=await sb.rpc('admin_restore_missing_records',{p_taken_at:ts});
+  if(error){ toast('復元できませんでした：'+(classifyError(error).msg),'var(--rd)'); return; }
+  toast(`✓ ${data}件を復元しました`,'var(--gn)');
+  await syncFromServer(); afterDataChange();
+}
+
+// ── リアルタイム反映（他の端末の入力・修正を自動で受信） ──
 function subscribeRealtime(){
   if(realtimeChannel) return;
   realtimeChannel = sb.channel('records-db-changes')
     .on('postgres_changes',{event:'*',schema:'public',table:'records'},payload=>{
-      if(payload.eventType==='DELETE'){
-        recs=recs.filter(r=>r.id!==payload.old.id);
-      } else {
-        const row=fromRow(payload.new);
-        if(row.deletedAt){
-          // 他端末で削除された記録は一覧から取り除く
-          recs=recs.filter(r=>r.id!==row.id);
-        } else {
-          const idx=recs.findIndex(r=>r.id===row.id);
-          if(idx>=0) recs[idx]=row; else recs.push(row);
-        }
-      }
-      cacheLocal();
-      afterDataChange();
+      if(payload.eventType==='DELETE'){ if(payload.old&&payload.old.id!=null){ serverMap.delete(Number(payload.old.id)); } }
+      else if(payload.new){ acceptServerRow(payload.new); }
+      rebuildRecs(); afterDataChange();
     })
+    .on('postgres_changes',{event:'*',schema:'public',table:'month_closings'},()=>{ loadClosings().then(afterDataChange); })
     .subscribe();
 }
-window.addEventListener('online',()=>{ flushQueue(); updateSyncStatus(); });
+window.addEventListener('online',()=>{ flushOutbox(); syncFromServer(); updateSyncStatus(); });
 window.addEventListener('offline', updateSyncStatus);
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ flushQueue(); loadRecordsFromCloud().then(()=>afterDataChange()); } });
-setInterval(flushQueue, 30000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && session){ flushOutbox().then(()=>syncFromServer()).then(()=>afterDataChange()); } });
+setInterval(()=>{ if(session && outbox.some(x=>x.status==='pending')) flushOutbox(); },20000);
+setInterval(()=>{ if(session && document.visibilityState==='visible') syncFromServer(); },5*60*1000);
+try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
 
-// ── 既存データの一度きりの移行（旧バージョンの端末内データをSupabaseへ） ──
+// ── 既存データの一度きりの移行（旧バージョンの端末内データ → 送信箱へ） ──
 async function migrateLegacyIfNeeded(){
   if(!myProfile || myProfile.role!=='staff' || !myProfile.storeId) return;
   const MIG_KEY='staff_back_migrated_v1';
@@ -1950,79 +2493,49 @@ async function migrateLegacyIfNeeded(){
   const ok=confirm(`この端末に、以前の記録が${legacy.length}件残っています。\n「${myProfile.storeName}」のデータとしてクラウドに移行しますか？`);
   localStorage.setItem(MIG_KEY,'1');
   if(!ok) return;
-  const existingIds=new Set(recs.map(r=>r.id));
   let count=0;
-  for(const raw of legacy){
-    if(existingIds.has(raw.id)) continue;
-    const rec=normalizeRecord(raw);
-    recs.push(rec);
-    await persistNew(rec);
-    count++;
-  }
-  cacheLocal(); afterDataChange();
+  for(const raw of legacy){ if(allRecs.has(Number(raw.id))) continue; if(queueInsert(normalizeRecord(raw))) count++; }
+  rebuildRecs(); afterDataChange(); await flushOutbox();
   if(count) toast(`✓ ${count}件の過去データを移行しました`,'var(--gn)');
 }
 
-// ── データ読み込み（Supabaseが正・オフライン時はキャッシュ） ──
-async function loadRecordsFromCloud(){
-  try{
-    const {data,error}=await sb.from('records').select('*').is('deleted_at',null);
-    if(error) throw error;
-    recs=(data||[]).map(fromRow);
-    cacheLocal();
-  }catch(e){
-    loadLocalCache();
-  }
-  migrateRecs();
-  updateDL();
-  updateSyncStatus();
-}
-
-// ── 削除履歴（管理者のみ画面から呼び出す。RLSにより自店舗以外は取得できない） ──
+// ── 削除履歴（端末に読み込み済みの全データから表示） ──
 let deletedRecs=[];
 async function loadDeletedRecords(){
-  try{
-    const {data,error}=await sb.from('records').select('*').not('deleted_at','is',null).order('deleted_at',{ascending:false}).limit(300);
-    if(error) throw error;
-    deletedRecs=(data||[]).map(fromRow);
-  }catch(e){ deletedRecs=[]; toast('削除履歴の取得に失敗しました','var(--rd)'); }
+  deletedRecs=[...allRecs.values()].filter(r=>r.deletedAt).sort((a,b)=>String(b.deletedAt).localeCompare(String(a.deletedAt)));
 }
 async function openDeletedHistory(){
-  toast('読み込み中…','var(--ac)');
   await loadDeletedRecords();
   const wrap=document.getElementById('del-store-filter');
   const sel=document.getElementById('del-store-sel');
   if(myProfile.role==='admin'){
     wrap.style.display='block';
     sel.innerHTML='<option value="all">全店舗</option>'+stores.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
-  } else {
-    wrap.style.display='none';
-  }
+  } else { wrap.style.display='none'; }
   showPage('deleted');
   renderDeletedRecords();
 }
 function renderDeletedRecords(){
   let list=deletedRecs;
-  if(myProfile.role==='admin'){
-    const v=document.getElementById('del-store-sel').value;
-    if(v && v!=='all') list=list.filter(r=>r.storeId===v);
-  }
-  const body=document.getElementById('del-body');
-  const card=document.getElementById('del-card');
-  const empty=document.getElementById('del-empty');
+  if(myProfile.role==='admin'){ const v=document.getElementById('del-store-sel').value; if(v && v!=='all') list=list.filter(r=>r.storeId===v); }
+  const body=document.getElementById('del-body'), card=document.getElementById('del-card'), empty=document.getElementById('del-empty');
   if(!list.length){ body.innerHTML=''; card.style.display='none'; empty.style.display='block'; return; }
   card.style.display='block'; empty.style.display='none';
-  body.innerHTML=list.map(r=>`<tr>
+  const isAdmin=myProfile.role==='admin';
+  body.innerHTML=list.slice(0,2000).map(r=>`<tr>
     <td class="tg">${r.deletedAt?new Date(r.deletedAt).toLocaleString('ja-JP'):''}</td>
-    <td>${r.storeName||''}</td>
-    <td class="tg">${r.date}</td>
-    <td style="font-weight:500">${r.staff}</td>
-    <td>${r.guest}</td>
-    <td class="tm">${fmt(r.amount)}</td>
-    <td class="ta">${fmt(r.back)}</td>
+    <td>${r.storeName||''}</td><td class="tg">${r.date}</td><td style="font-weight:500">${r.staff}</td><td>${r.guest}</td>
+    <td class="tm">${fmt(r.amount)}</td><td class="ta">${fmt(r.back)}</td>
     <td>${r.dohan?`<span class="badge badge-g">${r.dohanCount}名</span>`:'<span style="color:var(--bd)">—</span>'}</td>
     <td style="font-size:11px;color:var(--mu);white-space:nowrap">${r.deletedByEmail||''}</td>
-  </tr>`).join('');
+    <td>${isAdmin?`<button class="be" onclick="restoreDeleted(${r.id})">復元</button>`:''}</td></tr>`).join('');
+}
+async function restoreDeleted(id){
+  const rec=allRecs.get(id); if(!rec) return;
+  if(isClosed(rec.storeId,rec.year,rec.month)){ toast('締め済みの月です。先に締めを解除してください','var(--rd)'); return; }
+  if(!confirm(`${rec.date} ${rec.staff}／${rec.guest} ${fmt(rec.amount)}円 を復元しますか？`)) return;
+  queueRestore(rec); rebuildRecs(); await flushOutbox(); reportSaveResult(id,'復元しました');
+  await loadDeletedRecords(); renderDeletedRecords();
 }
 
 // ── 認証 ──
@@ -2031,12 +2544,12 @@ function openSettings(){
   updateSyncStatus();
   const acct=document.getElementById('acct-status');
   if(acct && myProfile){ acct.textContent=(session?session.user.email:'')+'（'+(myProfile.role==='admin'?'管理者':myProfile.storeName)+'）'; }
+  const isAdmin = myProfile && myProfile.role==='admin';
   const adminSec=document.getElementById('settings-admin-sec');
-  if(adminSec){
-    const isAdmin = myProfile && myProfile.role==='admin';
-    adminSec.style.display = isAdmin ? 'block':'none';
-    if(isAdmin) renderStoreManageList();
-  }
+  if(adminSec){ adminSec.style.display = isAdmin ? 'block':'none'; if(isAdmin) renderStoreManageList(); }
+  const cs=document.getElementById('csv-store');
+  if(cs){ cs.style.display=isAdmin?'block':'none'; if(isAdmin) cs.innerHTML='<option value="all">全店舗</option>'+stores.map(s=>`<option value="${s.id}">${s.name}</option>`).join(''); }
+  const cm=document.getElementById('csv-month'); if(cm && !cm.value){ const d=new Date(); cm.value=d.getFullYear()+'-'+pad2(d.getMonth()+1); }
 }
 function closeSettings(){ document.getElementById('settings-mo').classList.remove('open'); document.body.style.overflow=''; }
 async function doLogin(){
@@ -2052,55 +2565,74 @@ async function doLogin(){
   if(error){ err.textContent='メールアドレスかパスワードが違います'; err.classList.add('show'); }
 }
 async function doLogout(){
-  if(!confirm('ログアウトしますか？')) return;
+  if(outbox.length){
+    await flushOutbox();
+    if(outbox.length && !confirm(`まだクラウドに保存されていないデータが${outbox.length}件あります。\nログアウトしても、このデータはこの端末に残り、次にログインしたときに送信されます。\nログアウトしますか？`)) return;
+  } else if(!confirm('ログアウトしますか？')) return;
   closeSettings();
   try{ if(realtimeChannel){ sb.removeChannel(realtimeChannel); realtimeChannel=null; } }catch(e){}
-  try{
-    // signOutが失敗・応答なしでも、最大3秒待ったら強制的に先へ進める
-    await Promise.race([ sb.auth.signOut(), new Promise(res=>setTimeout(res,3000)) ]);
-  }catch(e){ console.warn('signOut error',e); }
-  try{ localStorage.removeItem(SK); localStorage.removeItem(QK); }catch(e){}
+  try{ await Promise.race([ sb.auth.signOut(), new Promise(res=>setTimeout(res,3000)) ]); }catch(e){ console.warn('signOut error',e); }
+  // 送信箱（未送信データ）は消さない。表示用のキャッシュだけ消す
+  try{ localStorage.removeItem(SK); }catch(e){}
+  await cacheClear();
   location.reload();
+}
+function showPendingOnLogin(){
+  let n=0; try{ n=(JSON.parse(localStorage.getItem(OUTBOX_KEY))||[]).length + (JSON.parse(localStorage.getItem(QK))||[]).length; }catch(e){}
+  const note=document.querySelector('#auth-gate .auth-note');
+  if(note && n) note.innerHTML=`⚠ この端末に、まだ送信されていないデータが<b>${n}件</b>保存されています。ログインすると自動で送信されます。`;
 }
 async function afterLogin(s){
   session=s;
   const {data:prof,error:profErr}=await sb.from('profiles').select('role,store_id,display_name').eq('id',s.user.id).single();
   if(profErr || !prof){
-    document.getElementById('au-err').textContent='アカウントに店舗情報が設定されていません。管理者にご確認ください';
-    document.getElementById('au-err').classList.add('show');
-    await sb.auth.signOut();
-    return;
+    // 通信できないときは、前回のログイン情報で端末内データを表示する（データは消さない）
+    const cached=(()=>{ try{ return JSON.parse(localStorage.getItem('staff_back_profile_v2')); }catch{ return null; } })();
+    if(cached && cached.uid===s.user.id && (!profErr || /fetch|network/i.test(String(profErr.message||'')))){
+      myProfile=cached.profile; stores=cached.stores||[];
+    } else {
+      document.getElementById('au-err').textContent='アカウントに店舗情報が設定されていません。管理者にご確認ください';
+      document.getElementById('au-err').classList.add('show');
+      await sb.auth.signOut();
+      return;
+    }
+  } else {
+    const {data:storeRows}=await sb.from('stores').select('*').order('name');
+    stores=(storeRows||[]).map(x=>({id:x.id,name:x.name}));
+    myProfile={ role:prof.role, storeId:prof.store_id, storeName: prof.store_id ? storeNameById(prof.store_id) : '', displayName:prof.display_name };
+    try{ localStorage.setItem('staff_back_profile_v2', JSON.stringify({uid:s.user.id,profile:myProfile,stores})); }catch(e){}
   }
-  const {data:storeRows}=await sb.from('stores').select('*').order('name');
-  stores=(storeRows||[]).map(s=>({id:s.id,name:s.name}));
-  myProfile={ role:prof.role, storeId:prof.store_id, storeName: prof.store_id ? storeNameById(prof.store_id) : '', displayName:prof.display_name };
 
   document.getElementById('auth-gate').style.display='none';
   document.getElementById('app-root').style.display='block';
-
   const chip=document.getElementById('store-chip');
   if(myProfile.role==='admin'){ chip.style.display='inline-block'; chip.textContent='管理者'; }
   else { chip.style.display='inline-block'; chip.textContent=myProfile.storeName; }
 
-  loadQueue();
-  await loadRecordsFromCloud();
+  loadOutbox();
+  await loadFromCache();
   populateStoreFilters();
   populateEntryStoreSelect();
-  await migrateLegacyIfNeeded();
   showPage('home');
+  await flushOutbox();
+  await syncFromServer();
+  await migrateLegacyIfNeeded();
+  afterDataChange();
   subscribeRealtime();
-  flushQueue();
 }
 
 // ── 初期化 ──
 (async function initApp(){
+  showPendingOnLogin();
   const {data:{session:s}}=await sb.auth.getSession();
   if(s){ await afterLogin(s); }
   sb.auth.onAuthStateChange((event,newSession)=>{
     if(event==='SIGNED_IN' && (!session || session.user.id!==newSession.user.id)){ afterLogin(newSession); }
+    else if((event==='TOKEN_REFRESHED'||event==='SIGNED_IN') && newSession){ session=newSession; flushOutbox(); }
     if(event==='SIGNED_OUT'){ location.reload(); }
   });
 })();
+
 
 // ── PWA Service Worker ──
 if('serviceWorker' in navigator){
