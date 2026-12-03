@@ -2,7 +2,7 @@
 // オフラインでも起動できるように、アプリの土台ファイルを保存(キャッシュ)します。
 // データそのもの(売上記録)はキャッシュしません。データは localStorage / Supabase に保存されます。
 
-const CACHE_VERSION = 'staff-back-v4';
+const CACHE_VERSION = 'staff-back-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -43,10 +43,12 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE_VERSION).then((c) => c.put('./index.html', copy)).catch(() => {});
+          // 本体(index.html)だけを本体として保存。他のページ(救出・シミュレーション等)はそのページ名で保存
+          const isMain = /\/(index\.html)?$/.test(url.pathname);
+          if (res.ok) caches.open(CACHE_VERSION).then((c) => c.put(isMain ? './index.html' : req, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
     );
     return;
   }

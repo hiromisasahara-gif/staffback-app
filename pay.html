@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>給率・報酬シミュレーション</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="paycalc.js?v=1"></script>
+<style>
+:root{--bg:#f7f7f7;--sf:#fff;--bd:#dcdcdc;--ac:#9c7a2e;--acd:rgba(156,122,46,.10);--tx:#1a1a1a;--mu:#5f6368;--gn:#1e8e3e;--rd:#c5221f;--or:#b45309;--bl:#1a56db;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font-family:'Noto Sans JP',-apple-system,sans-serif;font-size:16px;line-height:1.6}
+.top{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.96);border-bottom:1px solid var(--bd);padding:calc(10px + env(safe-area-inset-top)) 14px 8px}
+.top h1{font-size:17px;color:var(--ac);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.top h1 a{font-size:14px;color:var(--mu);text-decoration:none;white-space:nowrap}
+.sim-note{font-size:12px;color:var(--rd);font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:2px}
+.tabs button{flex:0 0 auto;border:1px solid var(--bd);background:#fff;border-radius:999px;padding:6px 12px;font-size:14px;color:var(--mu);cursor:pointer}
+.tabs button.on{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:14px 12px 80px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:18px;margin-bottom:10px}
+.card h3{font-size:15px;margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label.f{display:flex;flex-direction:column;font-size:13px;color:var(--mu);gap:3px}
+input,select,textarea{font:inherit;font-size:16px;border:1.5px solid var(--bd);border-radius:10px;padding:8px 10px;background:#fff;color:var(--tx)}
+input[type=number]{width:110px}
+textarea{width:100%;min-height:120px;font-family:monospace;font-size:13px}
+button.b{border:none;border-radius:10px;padding:9px 14px;font:inherit;font-size:15px;font-weight:700;cursor:pointer;background:var(--ac);color:#fff}
+button.b.sub{background:#fff;color:var(--ac);border:1.5px solid var(--ac)}
+button.b.gray{background:#eee;color:var(--tx)}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+.muted{color:var(--mu);font-size:13px}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--bd);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:#fff}
+th,td{padding:7px 8px;border-bottom:1px solid #eee;white-space:nowrap;text-align:right}
+th{background:#fafafa;font-size:12px;color:var(--mu);position:sticky;top:0}
+td.l,th.l{text-align:left}
+tr.sum td{font-weight:700;background:#fffbea}
+.num{font-family:'DM Mono',ui-monospace,monospace}
+.pos{color:var(--gn)} .neg{color:var(--rd)}
+.badge{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle}
+.b-prov{background:#fff3cd;color:#8a5a00}.b-und{background:#eee;color:#555}.b-na{background:#e8f0fe;color:#1a56db}.b-err{background:#fde7e7;color:var(--rd)}.b-ok{background:#e6f4ea;color:var(--gn)}.b-hint{background:#f3e8ff;color:#6b21a8}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.kpi{border:1px solid var(--bd);border-radius:10px;padding:10px}
+.kpi .k{font-size:12px;color:var(--mu)} .kpi .v{font-size:18px;font-weight:700}
+.two-rates{font-size:12px;color:var(--mu)}
+.rate-assess{color:#6b21a8;font-weight:700}.rate-real{color:var(--bl);font-weight:700}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:99;display:none;max-width:90vw}
+.hide{display:none}
+.err-row td{background:#fff5f5}.warn-row td{background:#fffbea}
+.center{text-align:center;padding:30px;color:var(--mu)}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1><span>💴 給率・報酬シミュレーション</span><a href="index.html">← バック管理へ</a></h1>
+  <div class="sim-note">シミュレーション専用です。実際の報酬・売上バックには反映されません。</div>
+  <div class="tabs" id="tabs">
+    <button data-t="sim" class="on">シミュレーション</button>
+    <button data-t="input">勤務・報酬の登録</button>
+    <button data-t="casts">キャスト台帳</button>
+    <button data-t="review">要確認一覧</button>
+    <button data-t="settings">制度の設定</button>
+    <button data-t="history">変更履歴</button>
+  </div>
+</div>
+<main id="main"><div class="center">読み込み中…</div></main>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const SUPABASE_URL='https://gbjqyjfocjohppivfjns.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_64o_B0D_sjfh6vxm8PWtDg_6H_QRbTH';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const C=window.PayCalc;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen=n=>n==null||isNaN(n)?'—':Math.round(n).toLocaleString('ja-JP')+'円';
+const pct=n=>n==null||isNaN(n)?'—':(Math.floor(n*100)/100).toFixed(2)+'%';
+const sgn=n=>n==null?'—':`<span class="${n>0?'pos':n<0?'neg':''}">${n>0?'+':''}${Math.round(n).toLocaleString('ja-JP')}円</span>`;
+function toast(m,ms){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms||3000);}
+const S={tab:'sim',stores:[],records:[],casts:[],monthly:[],items:[],plans:[],reviews:[],plan:null,ym:null,months:[],unreviewed:null,importRows:null};
+const storeName=id=>(S.stores.find(s=>s.id===id)||{}).name||'?';
+const castName=id=>(S.casts.find(c=>c.id===id)||{}).name||'?';
+
+// ── 読み込み（1,000件ずつ全件） ──
+async function fetchAll(build){const out=[];for(let from=0;;from+=1000){const {data,error}=await build().range(from,from+999);if(error)throw error;out.push(...data);if(data.length<1000)break;}return out;}
+async function loadAll(){
+  const [st,cs,mo,it,pl,rv]=await Promise.all([
+    sb.from('stores').select('id,name').order('name'),
+    fetchAll(()=>sb.from('pay_casts').select('*').order('id')),
+    fetchAll(()=>sb.from('pay_monthly').select('*').order('id')),
+    sb.from('pay_other_items').select('*').order('sort'),
+    sb.from('pay_plans').select('*').order('created_at'),
+    fetchAll(()=>sb.from('pay_split_reviews').select('*').order('id'))]);
+  if(st.error||it.error||pl.error) throw (st.error||it.error||pl.error);
+  S.stores=st.data;S.casts=cs;S.monthly=mo;S.items=it.data;S.plans=pl.data;S.reviews=rv;
+  if(!S.plan||!S.plans.find(p=>p.id===S.plan.id)) S.plan=S.plans.find(p=>p.is_default)||S.plans[0]||null; else S.plan=S.plans.find(p=>p.id===S.plan.id);
+  // 売上記録は読むだけ（削除済みは除く）
+  S.records=await fetchAll(()=>sb.from('records').select('id,store_id,date,staff,guest,amount,rate,dohan,dohan_count,back,deleted_at').is('deleted_at',null).gte('date','2026-01-01').order('id'));
+  const ms=[...new Set(S.records.map(r=>C.ymKey(r.date)).concat(S.monthly.map(m=>C.ymKey(m.ym))))].sort();
+  S.months=ms; if(!S.ym||!ms.includes(S.ym)) S.ym=ms.includes('2026-11')?'2026-11':ms[ms.length-1];
+}
+function settings(){const s=JSON.parse(JSON.stringify(S.plan.settings));if(S.unreviewed)s.unreviewed_split=S.unreviewed;return s;}
+
+// ── シミュレーション ──
+const CONTRIB={none:{label:'加算なし',mode:'none'},s75:{label:'全員75点（＋100円）',mode:'fixed',score:75},s85:{label:'全員85点（＋200円）',mode:'fixed',score:85},s95:{label:'全員95点（＋300円）',mode:'fixed',score:95},percast:{label:'キャストごとに設定',mode:'percast'}};
+function castScores(){return S.scoreEdit||(S.plan.settings.cast_scores||{});}
+function simulate(ym,over){const cp=CONTRIB[S.contrib||'s75'];const g=S.guar==null?settings().guarantee_old_contract:S.guar;
+  return C.simulateMonth(Object.assign({ym,records:S.records,casts:S.casts,monthly:S.monthly,otherItems:S.items,reviews:S.reviews,settings:settings(),contribMode:cp.mode,fixedScore:cp.score,scores:castScores(),guarantee:g},over||{}));}
+function renderSim(){
+  const res=simulate(S.ym);const s=settings();
+  const storeFilter=S.simStore||'all';
+  const rows=res.rows.filter(r=>storeFilter==='all'||r.store_id===storeFilter).sort((a,b)=>a.store_id.localeCompare(b.store_id)||(b.sales90-a.sales90));
+  const prov=res.all.provisional;
+  let h=`<div class="card"><div class="row">
+    <label class="f">対象月<select id="sim-ym">${S.months.map(m=>`<option ${m===S.ym?'selected':''}>${m}</option>`).join('')}</select></label>
+    <label class="f">制度案<select id="sim-plan">${S.plans.map(p=>`<option value="${p.id}" ${p.id===S.plan.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label class="f">店舗<select id="sim-store"><option value="all">3店舗すべて</option>${S.stores.map(x=>`<option value="${x.id}" ${x.id===storeFilter?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="f">店舗貢献度（仮評価）<select id="sim-contrib">${Object.entries(CONTRIB).map(([k,v])=>`<option value="${k}" ${k===(S.contrib||'s75')?'selected':''}>${v.label}</option>`).join('')}</select></label>
+    <label class="f">旧契約者の現行時給<select id="sim-guar"><option value="1" ${(S.guar==null?s.guarantee_old_contract:S.guar)?'selected':''}>保証する</option><option value="0" ${!(S.guar==null?s.guarantee_old_contract:S.guar)?'selected':''}>保証しない</option></select></label>
+    <label class="f">未確認の複数担当候補<select id="sim-unrev"><option value="presplit" ${s.unreviewed_split==='presplit'?'selected':''}>分割後の金額として計算</option><option value="full" ${s.unreviewed_split==='full'?'selected':''}>全額（人数で分割）として計算</option></select></label>
+  </div>
+  <p class="muted" style="margin-top:8px">査定用給率＝（基準時給${yen(s.base_wage)}×勤務時間${s.include_back?'＋売上バック':''}＋対象のその他報酬）÷個人売上（分割後×90％）。当月の実績で当月の時給を決めます。<span class="badge b-prov">仮評価</span> 店舗貢献度の評価はまだ行っていないため、選んだパターンの<b>仮の点数</b>で計算しています。</p>
+  ${prov?'<p style="margin-top:6px"><span class="badge b-prov">暫定</span> 要確認の複数担当候補を含むため暫定値です。「要確認一覧」で判定すると計算し直します。</p>':''}
+  ${res.unmatched.length?`<p style="margin-top:6px"><span class="badge b-err">未照合</span> キャスト台帳に無い名前が${res.unmatched.length}件あります（${res.unmatched.slice(0,6).map(u=>esc(storeName(u.store_id))+'：'+esc(u.name)).join('、')}${res.unmatched.length>6?' ほか':''}）。この売上は計算に入っていません。<a href="#" onclick="go('casts');return false">台帳で登録</a></p>`:''}
+  </div>`;
+  const sums=[...res.stores.filter(x=>storeFilter==='all'||x.store_id===storeFilter)];
+  if(storeFilter==='all') sums.push(res.all);
+  h+=`<div class="card"><h2>店舗別・全体（${S.ym}）</h2><div class="tw"><table><thead><tr><th class="l">店舗</th><th>店舗総売上</th><th>現行の報酬総額(A)</th><th>給率のみ(B)</th><th>給率＋貢献度(C)</th><th>C：旧契約 保証あり</th><th>C：旧契約 保証なし</th><th>月間増減(C−A)</th><th>年間換算</th><th>昇給/降給/変更なし</th><th>店舗報酬率 現行→C</th><th>利益への影響</th><th>未確定</th></tr></thead><tbody>
+  ${sums.map(x=>`<tr class="${x.store_id==='all'?'sum':''}"><td class="l">${x.store_id==='all'?'3店舗合計':esc(storeName(x.store_id))}${x.provisional?'<span class="badge b-prov">暫定</span>':''}</td><td class="num">${yen(x.storeSales)}</td><td class="num">${yen(x.totalA)}</td><td class="num">${yen(x.totalB)}</td><td class="num">${yen(x.totalC)}</td><td class="num">${x.oldContract?yen(x.totalC_G):'<span class="muted">対象者なし</span>'}</td><td class="num">${x.oldContract?yen(x.totalC_noG):'<span class="muted">対象者なし</span>'}</td><td class="num">${sgn(x.diffC)}</td><td class="num">${sgn(x.annualC)}</td><td>${x.up} / ${x.down} / ${x.same}人</td><td class="num">${pct(x.payRatioA)} → ${pct(x.payRatioC)}</td><td class="num">${sgn(x.profitImpactC)}</td><td>${x.undetermined?x.undetermined+'人':'—'}</td></tr>`).join('')}
+  </tbody></table></div><p class="muted">報酬総額・人数は勤務データが登録されているキャストだけで計算しています（未確定の人は含みません）。利益への影響は、その他の経費が変わらない場合の目安です。</p></div>`;
+  h+=`<div class="card"><h2>キャスト別</h2><div class="tw"><table><thead><tr><th class="l">キャスト</th><th>個人売上(分割後)</th><th>×90％</th><th>勤務時間</th><th>売上バック</th><th>査定用給率</th><th>ランク</th><th>暫定時給(B)</th><th>貢献度</th><th>加算</th><th>当月確定時給(C)</th><th>現在の時給</th><th>現行の報酬(A)</th><th>新制度の報酬(C)</th><th>増減</th><th>増減率</th><th>実質給率 現行→C</th></tr></thead><tbody>
+  ${rows.map(r=>{
+    if(r.status==='undetermined') return `<tr><td class="l">${esc(r.cast.name)}<span class="muted"> ${esc(storeName(r.store_id))}</span><span class="badge b-und">未確定</span></td><td class="num">${yen(r.sales)}</td><td class="num">${yen(r.sales90)}</td><td colspan="14" class="l muted">未入力：${r.missing.join('・')}</td></tr>`;
+    return `<tr><td class="l">${esc(r.cast.name)}<span class="muted"> ${esc(storeName(r.store_id))}</span>${r.provisional?'<span class="badge b-prov">暫定</span>':''}${r.status==='not_assessed'?'<span class="badge b-na">査定対象外</span>':''}${r.oldContract?`<span class="badge b-hint">旧契約${r.guaranteed?'・保証適用':''}</span>`:''}</td>
+    <td class="num">${yen(r.sales)}</td><td class="num">${yen(r.sales90)}</td><td class="num">${r.hours}h</td><td class="num">${yen(r.back)}</td>
+    <td class="num rate-assess">${r.status==='not_assessed'?'—':(r.assessRate==null?'算定不可':pct(r.assessRate))}</td><td>${r.rank?esc(r.rank.rank):'—'}</td><td class="num">${yen(r.wageB)}</td>
+    <td>${r.status==='not_assessed'?'—':(S.contrib==='percast'?`<input type="number" min="0" max="100" style="width:70px" value="${castScores()[r.cast.id]??''}" onchange="setCastScore('${r.cast.id}',this.value)">`:(r.contribMode==='none'?'加算なし':(r.score==null?'—':r.score+'点')))}${r.status!=='not_assessed'&&r.contribMode!=='none'?'<span class="badge b-prov">仮評価</span>':''}</td><td class="num">${r.contrib?'+'+r.contrib.add:'—'}</td><td class="num"><b>${yen(r.wageC)}</b></td><td class="num">${yen(r.curWage)}</td>
+    <td class="num">${yen(r.totalA)}</td><td class="num"><b>${yen(r.totalC)}</b>${r.oldContract&&r.status!=='not_assessed'?`<br><span class="muted">保証あり ${yen(r.totalC_G)}／なし ${yen(r.totalC_noG)}</span>`:''}</td><td class="num">${sgn(r.diffC)}</td><td class="num">${r.diffRateC==null?'—':(r.diffRateC>0?'+':'')+r.diffRateC.toFixed(1)+'%'}</td>
+    <td class="num rate-real">${pct(r.realRateA)} → ${pct(r.realRateC)}</td></tr>`;}).join('')||'<tr><td class="l" colspan="17">この月のデータがありません</td></tr>'}
+  </tbody></table></div>
+  <p class="two-rates"><span class="rate-assess">査定用給率</span>はランクを決めるためだけの数字（基準時給で計算）、<span class="rate-real">実質給率</span>は実際の報酬総額÷個人売上（×90％）で、会社の収益性を見るための数字です。</p></div>`;
+  // 8〜11月の推移
+  const trend=S.months.filter(m=>m>='2026-08'&&m<='2026-11').map(m=>({m,r:simulate(m)}));
+  if(trend.length) h+=`<div class="card"><h2>月別の推移（3店舗合計）</h2><div class="tw"><table><thead><tr><th class="l">月</th><th>店舗総売上</th><th>現行(A)</th><th>給率のみ(B)</th><th>新制度(C)</th><th>C：保証あり</th><th>C：保証なし</th><th>増減(C−A)</th><th>店舗報酬率 現行→C</th><th>未確定</th></tr></thead><tbody>${trend.map(t=>`<tr><td class="l">${t.m}${t.r.all.provisional?'<span class="badge b-prov">暫定</span>':''}</td><td class="num">${yen(t.r.all.storeSales)}</td><td class="num">${yen(t.r.all.totalA)}</td><td class="num">${yen(t.r.all.totalB)}</td><td class="num">${yen(t.r.all.totalC)}</td><td class="num">${yen(t.r.all.totalC_G)}</td><td class="num">${yen(t.r.all.totalC_noG)}</td><td class="num">${sgn(t.r.all.diffC)}</td><td class="num">${pct(t.r.all.payRatioA)} → ${pct(t.r.all.payRatioC)}</td><td>${t.r.all.undetermined}人</td></tr>`).join('')}</tbody></table></div></div>`;
+  h+=`<div class="card"><div class="row">${S.contrib==='percast'?`<button class="b" id="score-save" onclick="saveCastScores()" ${S.scoreEdit?'':'disabled'}>キャストごとの仮の点数を保存</button>`:''}<button class="b sub" onclick="exportSimCsv()">この月の結果をCSVで保存</button></div>${S.contrib==='percast'?'<p class="muted" style="margin-top:6px">点数を入れていないキャストは加算なしで計算します。点数は全月共通の仮評価です。</p>':''}</div>`;
+  $('main').innerHTML=h;
+  $('sim-ym').onchange=e=>{S.ym=e.target.value;renderSim();};
+  $('sim-plan').onchange=e=>{S.plan=S.plans.find(p=>p.id===e.target.value);renderSim();};
+  $('sim-store').onchange=e=>{S.simStore=e.target.value;renderSim();};
+  $('sim-unrev').onchange=e=>{S.unreviewed=e.target.value;renderSim();};
+  $('sim-contrib').onchange=e=>{S.contrib=e.target.value;renderSim();};
+  $('sim-guar').onchange=e=>{S.guar=e.target.value==='1';renderSim();};
+}
+function setCastScore(id,v){S.scoreEdit=Object.assign({},castScores());if(v===''||v==null)delete S.scoreEdit[id];else{const n=Number(v);if(!(n>=0&&n<=100))return toast('点数は0〜100で入力してください');S.scoreEdit[id]=n;}renderSim();}
+async function saveCastScores(){const st=JSON.parse(JSON.stringify(S.plan.settings));st.cast_scores=castScores();
+  const r=await sb.from('pay_plans').update({settings:st}).eq('id',S.plan.id).eq('version',S.plan.version).select();
+  if(r.error||!r.data.length)return toast('保存できませんでした'+(r.error?'：'+r.error.message:'（ほかで変更されています）'),5000);
+  S.plans=S.plans.filter(x=>x.id!==r.data[0].id).concat(r.data);S.plan=r.data[0];S.scoreEdit=null;toast('仮の点数を保存しました');renderSim();}
+function exportSimCsv(){
+  const res=simulate(S.ym);const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const head=['店舗','キャスト','状態','個人売上(分割後)','90%後','勤務時間','出勤日数','売上バック','査定用給率','ランク','暫定時給','貢献度点数','加算額','当月確定時給','現在の時給','現行報酬','新制度報酬','新制度報酬(旧契約保証あり)','新制度報酬(保証なし)','増減','実質給率(現行)','実質給率(新)','暫定','貢献度'];
+  const lines=[head.map(q).join(',')].concat(res.rows.map(r=>[storeName(r.store_id),r.cast.name,r.status==='ok'?'':r.status==='not_assessed'?'査定対象外':'未確定',Math.round(r.sales),Math.round(r.sales90),r.hours,r.days,r.back,r.assessRate==null?'':r.assessRate.toFixed(2),r.rank?r.rank.rank:'',r.wageB,r.score,r.contrib?r.contrib.add:'',r.wageC,r.curWage,r.totalA,r.totalC,r.totalC_G,r.totalC_noG,r.diffC,r.realRateA==null?'':r.realRateA.toFixed(2),r.realRateC==null?'':r.realRateC.toFixed(2),r.provisional?'暫定':'',r.contribMode==='none'?'加算なし':'仮評価'].map(q).join(',')));
+  const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`報酬シミュレーション_${S.ym}.csv`;a.click();
+}
+
+// ── 勤務・報酬の登録（手入力・Excel・貼り付け/CSV） ──
+function renderInput(){
+  const ym=S.inYm||S.ym; const store=S.inStore||(S.stores[0]||{}).id;
+  const casts=S.casts.filter(c=>c.store_id===store&&c.active);
+  let h=`<div class="card"><h2>手入力</h2><div class="row"><label class="f">対象月<input type="month" id="in-ym" value="${ym}"></label><label class="f">店舗<select id="in-store">${S.stores.map(x=>`<option value="${x.id}" ${x.id===store?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+  <p class="muted" style="margin:6px 0">わからない項目は空欄のままにしてください（未入力として扱います）。</p>
+  <div class="tw"><table><thead><tr><th class="l">キャスト</th><th>勤務時間</th><th>出勤日数</th><th>時給</th>${S.items.filter(i=>i.active).map(i=>`<th>${esc(i.name)}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${casts.map(c=>{const m=S.monthly.find(x=>x.cast_id===c.id&&C.ymKey(x.ym)===ym)||{};return `<tr data-c="${c.id}"><td class="l">${esc(c.name)}</td><td><input type="number" step="0.5" min="0" data-k="hours" value="${m.hours??''}"></td><td><input type="number" min="0" max="31" data-k="days" value="${m.days??''}"></td><td><input type="number" min="0" step="10" data-k="wage" value="${m.wage??''}"></td>${S.items.filter(i=>i.active).map(i=>`<td><input type="number" min="0" data-o="${esc(i.name)}" value="${(m.other||{})[i.name]??''}"></td>`).join('')}<td><button class="b" onclick="saveManual('${c.id}',this)">保存</button></td></tr>`;}).join('')||`<tr><td class="l" colspan="9">この店舗のキャストが台帳にいません。「キャスト台帳」で登録してください。</td></tr>`}
+  </tbody></table></div></div>
+  <div class="card"><h2>Excel・CSV・貼り付けで一括登録</h2>
+  <p class="muted">テンプレートの「入力」シートに記入したExcel（xlsx）、CSV、またはExcel・スプレッドシートからコピーした表を読み込みます。登録の前に確認画面が出ます。</p>
+  <div class="row" style="margin:8px 0"><a class="b sub" style="text-decoration:none;display:inline-block;padding:9px 14px;border-radius:10px;border:1.5px solid var(--ac);color:var(--ac);font-weight:700" href="pay-template.xlsx" download="勤務・報酬_取り込みテンプレート.xlsx">テンプレートをダウンロード</a>
+  <label class="b gray" style="display:inline-block;padding:9px 14px;border-radius:10px;cursor:pointer">ファイルを選ぶ（xlsx・csv）<input type="file" id="in-file" accept=".xlsx,.csv,text/csv" class="hide"></label></div>
+  <textarea id="in-paste" placeholder="ここに表を貼り付け（1行目は見出し：対象年月・店舗名・キャスト名・勤務時間・出勤日数・時給（円）・その他報酬（項目名）…）"></textarea>
+  <div class="row" style="margin-top:8px"><button class="b" onclick="previewPaste()">貼り付けた内容を確認</button></div>
+  <div id="in-preview"></div></div>`;
+  $('main').innerHTML=h;
+  $('in-ym').onchange=e=>{S.inYm=e.target.value;renderInput();};
+  $('in-store').onchange=e=>{S.inStore=e.target.value;renderInput();};
+  $('in-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{let table;if(/\.xlsx$/i.test(f.name))table=await C.readXlsx(await f.arrayBuffer());else table=C.parseDelimited(await f.text());showPreview(table);}catch(err){toast('読み込めませんでした：'+err.message,5000);}e.target.value='';};
+  if(S.importRows) drawPreview();
+}
+async function saveManual(castId,btn){
+  const tr=btn.closest('tr');const ym=($('in-ym').value||S.ym)+'-01';const v={};
+  for(const i of tr.querySelectorAll('input[data-k]')){const x=i.value.trim();v[i.dataset.k]=x===''?null:Number(x);}
+  if(v.hours!=null&&(v.hours<0||v.hours>400))return toast('勤務時間は0〜400で入力してください');
+  if(v.days!=null&&(v.days<0||v.days>31||!Number.isInteger(v.days)))return toast('出勤日数は0〜31の整数で入力してください');
+  const other={};for(const i of tr.querySelectorAll('input[data-o]')){if(i.value.trim()!=='')other[i.dataset.o]=Number(i.value);}
+  btn.disabled=true;
+  const ex=S.monthly.find(x=>x.cast_id===castId&&x.ym===ym);
+  let r;
+  if(ex) r=await sb.from('pay_monthly').update({...v,other,source:'manual'}).eq('id',ex.id).eq('version',ex.version).select();
+  else r=await sb.from('pay_monthly').insert({cast_id:castId,ym,...v,other,source:'manual'}).select();
+  btn.disabled=false;
+  if(r.error)return toast('保存できませんでした：'+r.error.message,5000);
+  if(!r.data||!r.data.length)return toast('ほかの端末で先に変更されています。読み込み直してから保存してください',5000);
+  S.monthly=S.monthly.filter(x=>x.id!==r.data[0].id).concat(r.data);toast('保存しました');
+}
+function previewPaste(){const t=$('in-paste').value;if(!t.trim())return toast('表を貼り付けてください');showPreview(C.parseDelimited(t));}
+function showPreview(table){
+  const ck=C.checkImport(table,{stores:S.stores,casts:S.casts,otherItems:S.items,monthly:S.monthly});
+  if(ck.problems.length){$('in-preview').innerHTML=`<p class="badge b-err">${esc(ck.problems.join(' / '))}</p>`;S.importRows=null;return;}
+  for(const r of ck.rows){r.include=r.errors.length===0;r.overwrite=false;r.castChoice=r.cast_id||(r.suggest&&r.suggest.length===1?'alias:'+r.suggest[0].id:'new');}
+  S.importRows=ck.rows;drawPreview();
+}
+function drawPreview(){
+  const rows=S.importRows;if(!rows)return;
+  const errs=rows.filter(r=>r.errors.length).length,warns=rows.filter(r=>!r.errors.length&&r.warnings.length).length;
+  const other=[...new Set(rows.flatMap(r=>Object.keys(r.other)))];
+  $('in-preview').innerHTML=`<h3>確認（${rows.length}行：エラー${errs}・注意${warns}）</h3>
+  <p class="muted">エラーの行は登録しません。表を直して読み込み直すか、ここで選び直してください。台帳に無い名前は「既存キャストの別名にする」か「新しく追加」を選べます。</p>
+  <div class="tw"><table><thead><tr><th class="l">登録</th><th class="l">行</th><th class="l">年月</th><th class="l">店舗</th><th class="l">キャスト</th><th>勤務時間</th><th>出勤日数</th><th>時給</th>${other.map(o=>`<th>${esc(o)}</th>`).join('')}<th class="l">確認内容</th></tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr class="${r.errors.length?'err-row':r.warnings.length?'warn-row':''}"><td class="l"><input type="checkbox" ${r.include?'checked':''} ${r.errors.length?'disabled':''} onchange="S.importRows[${i}].include=this.checked"></td><td class="l">${r.line}</td><td class="l">${esc(r.ym||'')}</td><td class="l">${esc(r.store||'')}</td>
+  <td class="l">${esc(r.name)}${!r.cast_id&&r.store_id&&r.name?`<br><select onchange="S.importRows[${i}].castChoice=this.value"><option value="new" ${r.castChoice==='new'?'selected':''}>新しく追加</option>${S.casts.filter(c=>c.store_id===r.store_id).map(c=>`<option value="alias:${c.id}" ${r.castChoice==='alias:'+c.id?'selected':''}>「${esc(c.name)}」の別名にする</option>`).join('')}</select>`:''}</td>
+  <td class="num">${r.hours??'<span class="muted">空欄</span>'}</td><td class="num">${r.days??'<span class="muted">空欄</span>'}</td><td class="num">${r.wage??'<span class="muted">空欄</span>'}</td>${other.map(o=>`<td class="num">${r.other[o]??''}</td>`).join('')}
+  <td class="l">${r.errors.map(e=>`<span class="badge b-err">${esc(e)}</span>`).join('')}${r.warnings.map(e=>`<span class="badge b-prov">${esc(e)}</span>`).join('')}${r.existing?`<br><label><input type="checkbox" onchange="S.importRows[${i}].overwrite=this.checked" ${r.overwrite?'checked':''}> 上書きする（今：${r.existing.hours??'空'}h・${r.existing.wage??'空'}円。空欄の項目は今の値を残します）</label>`:''}</td></tr>`).join('')}
+  </tbody></table></div><div class="row" style="margin-top:10px"><button class="b" id="imp-go" onclick="doImport()">チェックした行を登録</button><button class="b gray" onclick="S.importRows=null;$('in-preview').innerHTML=''">取り消す</button></div>`;
+}
+async function doImport(){
+  const rows=S.importRows.filter(r=>r.include&&!r.errors.length);
+  if(!rows.length)return toast('登録する行がありません');
+  $('imp-go').disabled=true;let ok=0,skip=0,fail=0;
+  // 新しいその他報酬の項目
+  const newItems=[...new Set(rows.flatMap(r=>Object.keys(r.other)))].filter(n=>!S.items.some(i=>i.name===n));
+  for(const n of newItems){const {data,error}=await sb.from('pay_other_items').insert({name:n,include_in_rate:true,sort:S.items.length}).select();if(!error)S.items.push(...data);}
+  for(const r of rows){
+    let castId=r.cast_id;
+    if(!castId){
+      if(r.castChoice&&r.castChoice.startsWith('alias:')){const c=S.casts.find(x=>x.id===r.castChoice.slice(6));const al=[...new Set([...(c.aliases||[]),r.name])];const u=await sb.from('pay_casts').update({aliases:al}).eq('id',c.id).select();if(u.error){fail++;continue;}Object.assign(c,u.data[0]);castId=c.id;}
+      else{let c=S.casts.find(x=>x.store_id===r.store_id&&C.norm(x.name)===C.norm(r.name));if(!c){const ins=await sb.from('pay_casts').insert({store_id:r.store_id,name:r.name}).select();if(ins.error){fail++;continue;}c=ins.data[0];S.casts.push(c);}castId=c.id;}
+    }
+    const castPatch={};if(r.contract_type)castPatch.contract_type=String(r.contract_type).trim();if(r.join_date)castPatch.join_date=r.join_date;
+    if(Object.keys(castPatch).length){const u=await sb.from('pay_casts').update(castPatch).eq('id',castId).select();if(!u.error){const c=S.casts.find(x=>x.id===castId);Object.assign(c,u.data[0]);}}
+    const ym=r.ym+'-01';const ex=S.monthly.find(m=>m.cast_id===castId&&m.ym===ym);
+    const val={hours:r.hours,days:r.days,wage:r.wage,other:r.other,note:r.note||null,source:'import'};
+    let res;
+    if(ex){if(!r.overwrite){skip++;continue;}
+      // 上書き：空欄・ファイルに無い列は今の値を残す（消さない）
+      const upd={source:'import',other:{...(ex.other||{}),...r.other}};
+      for(const k of ['hours','days','wage'])if(r[k]!=null)upd[k]=r[k];
+      if(r.note)upd.note=r.note;
+      res=await sb.from('pay_monthly').update(upd).eq('id',ex.id).eq('version',ex.version).select();}
+    else res=await sb.from('pay_monthly').insert({cast_id:castId,ym,...val}).select();
+    if(res.error||!res.data||!res.data.length){fail++;continue;}
+    S.monthly=S.monthly.filter(x=>x.id!==res.data[0].id).concat(res.data);ok++;
+  }
+  S.importRows=null;toast(`登録 ${ok}件${skip?`・上書きしなかった ${skip}件`:''}${fail?`・失敗 ${fail}件`:''}`,6000);renderInput();
+}
+
+// ── キャスト台帳 ──
+function renderCasts(){
+  const res=C.simulateMonth({ym:S.ym,records:S.records,casts:S.casts,monthly:S.monthly,otherItems:S.items,reviews:S.reviews,settings:settings()});
+  // 全期間の未照合の名前
+  const idx=C.buildCastIndex(S.casts);const un=new Map();
+  for(const r of S.records){if(C.matchCast(idx,r.store_id,r.staff))continue;const k=r.store_id+'|'+r.staff;const u=un.get(k)||{store_id:r.store_id,name:r.staff,count:0};u.count++;un.set(k,u);}
+  const unl=[...un.values()].sort((a,b)=>a.store_id.localeCompare(b.store_id)||b.count-a.count);
+  let h=`<div class="card"><h2>売上記録にあって台帳に無い名前（${unl.length}件）</h2>
+  <p class="muted">同じ人の表記ゆれ（例：らむ／ラム）は「別名にする」でまとめてください。売上記録の名前は変更しません。</p>
+  ${unl.length?`<div class="tw"><table><thead><tr><th class="l">店舗</th><th class="l">名前</th><th>件数</th><th class="l">登録</th></tr></thead><tbody>${unl.map((u,i)=>{const sug=C.suggestCast(S.casts,u.store_id,u.name);
+    // まだ台帳に無い表記ゆれ同士（例：あき／アキ）は、件数の多い方の別名を候補にする
+    const sib=sug.length?-1:unl.findIndex((x,j)=>j!==i&&x.store_id===u.store_id&&C.kanaKey(x.name)===C.kanaKey(u.name)&&(x.count>u.count||(x.count===u.count&&j<i)));
+    return `<tr><td class="l">${esc(storeName(u.store_id))}</td><td class="l">${esc(u.name)}</td><td>${u.count}</td><td class="l"><select id="un-${i}"><option value="new">新しいキャストとして追加</option>${sib>=0?`<option value="same:${sib}" selected>「${esc(unl[sib].name)}」と同じ人（別名にする）</option>`:''}${S.casts.filter(c=>c.store_id===u.store_id).map(c=>`<option value="${c.id}" ${sug[0]&&sug[0].id===c.id?'selected':''}>「${esc(c.name)}」の別名にする</option>`).join('')}</select> <button class="b" onclick="registerName(${i})">登録</button></td></tr>`;}).join('')}</tbody></table></div><div class="row" style="margin-top:8px"><button class="b sub" onclick="registerAllNew()">表示中の名前をまとめて登録（選んだ内容で）</button></div>`:'<p class="muted">ありません</p>'}</div>`;
+  S._unl=unl;
+  h+=`<div class="card"><h2>キャスト台帳</h2><div class="tw"><table><thead><tr><th class="l">店舗</th><th class="l">名前</th><th class="l">別名</th><th class="l">入店日</th><th class="l">契約</th><th>勤続年数</th><th>勤続加算</th><th class="l">新制度の合意</th><th class="l">在籍</th><th></th></tr></thead><tbody>
+  ${S.casts.slice().sort((a,b)=>a.store_id.localeCompare(b.store_id)||a.name.localeCompare(b.name,'ja')).map(c=>`<tr data-id="${c.id}"><td class="l">${esc(storeName(c.store_id))}</td><td class="l"><input data-k="name" value="${esc(c.name)}" style="width:110px"></td><td class="l"><input data-k="aliases" value="${esc((c.aliases||[]).join('、'))}" style="width:130px" placeholder="、で区切る"></td><td class="l"><input type="date" data-k="join_date" value="${c.join_date||''}"></td>
+  <td class="l"><select data-k="contract_type">${['新契約','旧契約'].map(x=>`<option ${c.contract_type===x?'selected':''}>${x}</option>`).join('')}</select></td><td><input type="number" step="0.5" data-k="seniority_years" value="${c.seniority_years??''}" style="width:80px"></td><td><input type="number" step="10" data-k="seniority_add" value="${c.seniority_add??''}" style="width:90px"></td>
+  <td class="l"><select data-k="consent">${['未説明','説明済み','合意','不同意'].map(x=>`<option ${c.consent===x?'selected':''}>${x}</option>`).join('')}</select></td><td class="l"><select data-k="active"><option value="true" ${c.active?'selected':''}>在籍</option><option value="false" ${!c.active?'selected':''}>退店</option></select></td><td><button class="b" onclick="saveCast('${c.id}',this)">保存</button></td></tr>`).join('')||'<tr><td class="l" colspan="10">まだ登録がありません</td></tr>'}
+  </tbody></table></div></div>`;
+  $('main').innerHTML=h;
+}
+async function registerName(i,quiet){
+  const u=S._unl[i];let sel=$('un-'+i).value;let r;
+  if(sel.startsWith('same:')){const t=S._unl[Number(sel.slice(5))];const c0=S.casts.find(x=>x.store_id===t.store_id&&C.norm(x.name)===C.norm(t.name));
+    if(!c0){if(!quiet)toast(`先に「${t.name}」を登録してください`);return false;} sel=c0.id;}
+  if(sel==='new') r=await sb.from('pay_casts').insert({store_id:u.store_id,name:u.name}).select();
+  else{const c=S.casts.find(x=>x.id===sel);r=await sb.from('pay_casts').update({aliases:[...new Set([...(c.aliases||[]),u.name])]}).eq('id',c.id).eq('version',c.version).select();}
+  if(r.error||!r.data.length){if(!quiet)toast('登録できませんでした'+(r.error?'：'+r.error.message:'（ほかで変更されています）'),5000);return false;}
+  S.casts=S.casts.filter(x=>x.id!==r.data[0].id).concat(r.data);if(!quiet){toast('登録しました');renderCasts();}return true;
+}
+async function registerAllNew(){
+  const n=S._unl.length;let ok=0;
+  // 「新しく追加」を先に、別名はあとで（同じ人の表記ゆれを新規の人にまとめられるように）
+  const order=[...Array(n).keys()].sort((a,b)=>($('un-'+a).value==='new'?0:1)-($('un-'+b).value==='new'?0:1));
+  for(const i of order) if(await registerName(i,true)) ok++;
+  toast(`${ok}件を登録しました`);renderCasts();
+}
+async function saveCast(id,btn){
+  const tr=btn.closest('tr');const c=S.casts.find(x=>x.id===id);const v={};
+  for(const el of tr.querySelectorAll('[data-k]')){const k=el.dataset.k;let x=el.value.trim();
+    if(k==='aliases')v[k]=x?[...new Set(x.split(/[、,，]/).map(s=>s.trim()).filter(Boolean))]:[];
+    else if(k==='active')v[k]=x==='true';
+    else if(['seniority_years','seniority_add'].includes(k))v[k]=x===''?null:Number(x);
+    else v[k]=x===''?null:x;}
+  if(!v.name)return toast('名前は空にできません');
+  const r=await sb.from('pay_casts').update(v).eq('id',id).eq('version',c.version).select();
+  if(r.error)return toast('保存できませんでした：'+r.error.message,5000);
+  if(!r.data.length)return toast('ほかで先に変更されています。読み込み直してください',5000);
+  Object.assign(c,r.data[0]);toast('保存しました');
+}
+
+// ── 要確認一覧（複数担当の候補） ──
+function renderReview(){
+  const ym=S.rvYm||S.ym;
+  const cands=C.findSplitCandidates(S.records.filter(r=>C.ymKey(r.date)===ym));
+  const rv=new Map(S.reviews.map(v=>[[v.store_id,v.date,C.norm(v.guest),Number(v.amount)].join('|'),v]));
+  const shares=C.recordShares(S.records.filter(r=>C.ymKey(r.date)===ym),S.reviews,'full');
+  const byId=new Map(shares.map(x=>[x.r.id,x]));
+  const filter=S.rvFilter||'pending';
+  const list=cands.filter(c=>filter==='all'||(filter==='pending'?!rv.has(c.key):rv.has(c.key))).sort((a,b)=>a.date.localeCompare(b.date));
+  const label={presplit:'分割後の金額',full:'全額（人数で分割）',separate:'別の会計'};
+  let h=`<div class="card"><h2>要確認一覧：複数担当の候補</h2>
+  <p class="muted">同じ日・同じお客様・同じ金額で、2人以上の記録がある組です。同じ会計とは限らないため、管理者が判定してください。判定は別の表に保存し、売上記録と支給済みの売上バックは変更しません。</p>
+  <div class="row" style="margin-top:8px"><label class="f">対象月<select id="rv-ym">${S.months.map(m=>`<option ${m===ym?'selected':''}>${m}</option>`).join('')}</select></label>
+  <label class="f">表示<select id="rv-f"><option value="pending" ${filter==='pending'?'selected':''}>未判定だけ</option><option value="done" ${filter==='done'?'selected':''}>判定済みだけ</option><option value="all" ${filter==='all'?'selected':''}>すべて</option></select></label>
+  <span class="muted">この月の候補：${cands.length}組（未判定 ${cands.filter(c=>!rv.has(c.key)).length}組）</span></div></div>`;
+  h+=list.map(c=>{const d=rv.get(c.key);return `<div class="card"><div class="row" style="justify-content:space-between"><div><b>${esc(c.date)}</b>　${esc(storeName(c.store_id))}　お客様：${esc(c.guest)}　金額：${yen(c.amount)}×${c.n}件 ${c.hint==='likely_presplit'?'<span class="badge b-hint">目安：分割済みの可能性が高い（端数あり）</span>':'<span class="badge b-und">目安なし</span>'}</div>
+  <div>${d?`<span class="badge b-ok">判定済み：${label[d.decision]}</span>`:'<span class="badge b-prov">未判定</span>'}</div></div>
+  <div class="tw" style="margin:8px 0"><table><thead><tr><th class="l">キャスト</th><th>付与率</th><th>同伴</th><th>登録金額</th><th>支給済みバック</th><th>全額だった場合の本来のバック</th><th>差</th></tr></thead><tbody>
+  ${c.records.map(r=>{const s=byId.get(r.id);return `<tr><td class="l">${esc(r.staff)}</td><td>${r.rate}%</td><td>${r.dohan?'あり':''}</td><td class="num">${yen(r.amount)}</td><td class="num">${yen(r.back)}</td><td class="num">${yen(s?s.ruleBack:null)}</td><td class="num">${s?sgn(s.ruleBack-s.paidBack):'—'}</td></tr>`;}).join('')}
+  </tbody></table></div>
+  <div class="row"><button class="b ${d&&d.decision==='presplit'?'':'sub'}" onclick="decide('${c.key}','presplit')">分割後の金額</button><button class="b ${d&&d.decision==='full'?'':'sub'}" onclick="decide('${c.key}','full')">全額（人数で分割）</button><button class="b ${d&&d.decision==='separate'?'':'sub'}" onclick="decide('${c.key}','separate')">別の会計</button>${d?`<button class="b gray" onclick="undecide('${d.id}')">判定を取り消す</button>`:''}</div></div>`;}).join('')||'<div class="card muted">該当する組はありません</div>';
+  $('main').innerHTML=h;
+  $('rv-ym').onchange=e=>{S.rvYm=e.target.value;renderReview();};
+  $('rv-f').onchange=e=>{S.rvFilter=e.target.value;renderReview();};
+}
+async function decide(key,decision){
+  const c=C.findSplitCandidates(S.records).find(x=>x.key===key);if(!c)return;
+  const ex=S.reviews.find(v=>[v.store_id,v.date,C.norm(v.guest),Number(v.amount)].join('|')===key);
+  const r=ex?await sb.from('pay_split_reviews').update({decision,record_ids:c.records.map(x=>x.id)}).eq('id',ex.id).select()
+            :await sb.from('pay_split_reviews').insert({store_id:c.store_id,date:c.date,guest:c.guest,amount:c.amount,record_ids:c.records.map(x=>x.id),decision}).select();
+  if(r.error)return toast('保存できませんでした：'+r.error.message,5000);
+  S.reviews=S.reviews.filter(v=>v.id!==r.data[0].id).concat(r.data);toast('判定を保存しました');renderReview();
+}
+async function undecide(id){const r=await sb.from('pay_split_reviews').delete().eq('id',id);if(r.error)return toast('取り消せませんでした');S.reviews=S.reviews.filter(v=>v.id!==id);toast('判定を取り消しました');renderReview();}
+
+// ── 制度の設定 ──
+function renderSettings(){
+  const p=S.plan;const s=p.settings;
+  let h=`<div class="card"><h2>制度案</h2><div class="row"><label class="f">編集する案<select id="st-plan">${S.plans.map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(x.name)}${x.is_default?'（標準）':''}</option>`).join('')}</select></label><label class="f">案の名前<input id="st-name" value="${esc(p.name)}" style="width:260px"></label></div></div>
+  <div class="card"><h2>査定用給率</h2><div class="row">
+   <label class="f">基準時給（円）<input type="number" id="st-base" value="${s.base_wage}"></label>
+   <label class="f">売上バックを給率に含める<select id="st-incback"><option value="true" ${s.include_back?'selected':''}>含める</option><option value="false" ${!s.include_back?'selected':''}>含めない</option></select></label>
+   <label class="f">給率の端数（小数第何位で切り捨て）<input type="number" id="st-dec" value="${s.rank_floor_decimals}" min="0" max="4"></label>
+   <label class="f">シミュレーションに使う売上バック<select id="st-backbasis"><option value="paid" ${s.back_basis==='paid'?'selected':''}>支給済みの売上バック</option><option value="rule" ${s.back_basis==='rule'?'selected':''}>本来のルールで計算した売上バック</option></select></label></div>
+   <h3>給率ランクと時給</h3><div class="tw"><table id="st-ranks"><thead><tr><th class="l">ランク</th><th>給率（この値未満）</th><th>時給</th></tr></thead><tbody>
+   ${s.ranks.map(k=>`<tr><td class="l"><input value="${esc(k.rank)}" style="width:100px"></td><td><input type="number" step="0.01" value="${k.max??''}" placeholder="上限なし"></td><td><input type="number" step="10" value="${k.wage}"></td></tr>`).join('')}
+   </tbody></table></div><div class="row" style="margin-top:6px"><button class="b gray" onclick="addRank()">行を追加</button><span class="muted">上から順に判定します。最後の行は「上限なし」にしてください。</span></div>
+   <div class="row" style="margin-top:10px"><label class="f">最低時給<input type="number" id="st-min" value="${s.min_wage}"></label><label class="f">最高時給<input type="number" id="st-max" value="${s.max_wage}"></label><label class="f">貢献度加算込みの最高時給<input type="number" id="st-maxc" value="${s.max_wage_with_contribution}"></label></div></div>
+  <div class="card"><h2>店舗貢献度による時給加算</h2><div class="tw"><table id="st-contrib"><thead><tr><th class="l">評価</th><th>点数（以上）</th><th>加算額</th></tr></thead><tbody>${s.contribution_adds.map(c=>`<tr><td class="l"><input value="${esc(c.grade)}" style="width:60px"></td><td><input type="number" value="${c.min}"></td><td><input type="number" step="10" value="${c.add}"></td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:8px"><label class="f">評価機能ができるまでの仮の点数（全員）<input type="number" id="st-assumed" value="${s.assumed_score}" min="0" max="100"></label></div></div>
+  <div class="card"><h2>その他</h2><div class="row"><label class="f">旧契約者の現行時給を保証<select id="st-guar"><option value="true" ${s.guarantee_old_contract?'selected':''}>保証する</option><option value="false" ${!s.guarantee_old_contract?'selected':''}>保証しない</option></select></label>
+   <label class="f">新制度の適用開始年月<input type="month" id="st-from" value="${s.apply_from||''}"></label></div></div>
+  <div class="card"><div class="row"><button class="b" onclick="savePlan(false)">この案を保存</button><button class="b sub" onclick="savePlan(true)">別の案として保存</button>${p.is_default?'':`<button class="b gray" onclick="makeDefault()">標準の案にする</button>`}</div></div>
+  <div class="card"><h2>その他報酬の項目</h2><p class="muted">項目ごとに、査定用給率に含めるかどうかを決めます（報酬総額にはすべて含めます）。</p>
+   <div class="tw"><table><thead><tr><th class="l">項目名</th><th class="l">給率に含める</th><th class="l">使用</th><th></th></tr></thead><tbody>
+   ${S.items.map(i=>`<tr data-id="${i.id}"><td class="l"><input data-k="name" value="${esc(i.name)}"></td><td class="l"><select data-k="include_in_rate"><option value="true" ${i.include_in_rate?'selected':''}>含める</option><option value="false" ${!i.include_in_rate?'selected':''}>含めない</option></select></td><td class="l"><select data-k="active"><option value="true" ${i.active?'selected':''}>使う</option><option value="false" ${!i.active?'selected':''}>使わない</option></select></td><td><button class="b" onclick="saveItem('${i.id}',this)">保存</button></td></tr>`).join('')}
+   <tr><td class="l"><input id="it-new" placeholder="新しい項目名（例：同伴手当）"></td><td class="l"><select id="it-new-inc"><option value="true">含める</option><option value="false">含めない</option></select></td><td></td><td><button class="b" onclick="addItem()">追加</button></td></tr></tbody></table></div></div>`;
+  $('main').innerHTML=h;
+  $('st-plan').onchange=e=>{S.plan=S.plans.find(x=>x.id===e.target.value);renderSettings();};
+}
+function addRank(){$('st-ranks').tBodies[0].insertAdjacentHTML('beforeend','<tr><td class="l"><input style="width:100px"></td><td><input type="number" step="0.01" placeholder="上限なし"></td><td><input type="number" step="10"></td></tr>');}
+function readSettings(){
+  const s=JSON.parse(JSON.stringify(S.plan.settings));const n=id=>{const v=$(id).value.trim();return v===''?null:Number(v);};
+  s.base_wage=n('st-base');s.include_back=$('st-incback').value==='true';s.rank_floor_decimals=n('st-dec');s.back_basis=$('st-backbasis').value;
+  s.ranks=[...$('st-ranks').tBodies[0].rows].map(tr=>{const i=tr.querySelectorAll('input');return {rank:i[0].value.trim(),max:i[1].value.trim()===''?null:Number(i[1].value),wage:Number(i[2].value)};}).filter(k=>k.rank);
+  s.min_wage=n('st-min');s.max_wage=n('st-max');s.max_wage_with_contribution=n('st-maxc');
+  s.contribution_adds=[...$('st-contrib').tBodies[0].rows].map(tr=>{const i=tr.querySelectorAll('input');return {grade:i[0].value.trim(),min:Number(i[1].value),add:Number(i[2].value)};});
+  s.assumed_score=n('st-assumed');s.guarantee_old_contract=$('st-guar').value==='true';s.apply_from=$('st-from').value||null;
+  const errs=[];
+  if(!(s.base_wage>0))errs.push('基準時給を入れてください');
+  if(!s.ranks.length||s.ranks[s.ranks.length-1].max!=null)errs.push('ランク表の最後の行は「上限なし」にしてください');
+  for(let i=1;i<s.ranks.length;i++){const a=s.ranks[i-1].max,b=s.ranks[i].max;if(a==null||(b!=null&&b<=a))errs.push('ランクの給率は上から小さい順に並べてください');}
+  if(s.ranks.some(k=>!(k.wage>0)))errs.push('すべてのランクに時給を入れてください');
+  return {s,errs:[...new Set(errs)]};
+}
+async function savePlan(asNew){
+  const {s,errs}=readSettings();if(errs.length)return toast(errs.join(' / '),6000);
+  const name=$('st-name').value.trim()||'名前のない案';
+  let r;
+  if(asNew) r=await sb.from('pay_plans').insert({name:name===S.plan.name?name+'（コピー）':name,settings:s,is_default:false}).select();
+  else r=await sb.from('pay_plans').update({name,settings:s}).eq('id',S.plan.id).eq('version',S.plan.version).select();
+  if(r.error)return toast('保存できませんでした：'+r.error.message,5000);
+  if(!r.data.length)return toast('ほかで先に変更されています。読み込み直してください',5000);
+  S.plans=S.plans.filter(x=>x.id!==r.data[0].id).concat(r.data);S.plan=r.data[0];toast('保存しました');renderSettings();
+}
+async function makeDefault(){
+  const cur=S.plans.find(x=>x.is_default);
+  if(cur){const a=await sb.from('pay_plans').update({is_default:false}).eq('id',cur.id).select();if(a.error)return toast('変更できませんでした');}
+  const b=await sb.from('pay_plans').update({is_default:true}).eq('id',S.plan.id).select();if(b.error)return toast('変更できませんでした');
+  await loadAll();toast('標準の案にしました');renderSettings();
+}
+async function saveItem(id,btn){
+  const tr=btn.closest('tr');const v={};for(const el of tr.querySelectorAll('[data-k]'))v[el.dataset.k]=el.dataset.k==='name'?el.value.trim():el.value==='true';
+  if(!v.name)return toast('項目名を入れてください');
+  const old=S.items.find(i=>i.id===id);
+  if(old.name!==v.name&&S.monthly.some(m=>(m.other||{})[old.name]!=null))return toast('この項目はすでに金額が登録されているため、名前は変えられません（「使わない」にして新しい項目を追加してください）',7000);
+  const r=await sb.from('pay_other_items').update(v).eq('id',id).select();if(r.error)return toast('保存できませんでした：'+r.error.message,5000);
+  Object.assign(old,r.data[0]);toast('保存しました');
+}
+async function addItem(){const n=$('it-new').value.trim();if(!n)return toast('項目名を入れてください');const r=await sb.from('pay_other_items').insert({name:n,include_in_rate:$('it-new-inc').value==='true',sort:S.items.length}).select();if(r.error)return toast('追加できませんでした：'+r.error.message,5000);S.items.push(...r.data);toast('追加しました');renderSettings();}
+
+// ── 変更履歴 ──
+async function renderHistory(){
+  $('main').innerHTML='<div class="center">読み込み中…</div>';
+  const {data,error}=await sb.from('pay_history').select('*').order('id',{ascending:false}).limit(300);
+  if(error){$('main').innerHTML='<div class="card">読み込めませんでした</div>';return;}
+  const tl={pay_plans:'制度案',pay_other_items:'その他報酬の項目',pay_casts:'キャスト台帳',pay_monthly:'勤務・報酬',pay_split_reviews:'複数担当の判定'};
+  const al={insert:'登録',update:'変更',delete:'削除'};
+  const desc=h=>{const o=h.after||h.before||{};if(h.table_name==='pay_monthly')return `${esc(castName(o.cast_id))} ${C.ymKey(o.ym||'')}：${o.hours??'空'}h・${o.wage??'空'}円`;if(h.table_name==='pay_casts')return esc(o.name);if(h.table_name==='pay_split_reviews')return `${esc(o.date)} ${esc(o.guest)} ${yen(o.amount)}：${esc(o.decision)}`;return esc(o.name||'');};
+  $('main').innerHTML=`<div class="card"><h2>変更履歴（新しい順・300件まで）</h2><div class="tw"><table><thead><tr><th class="l">日時</th><th class="l">対象</th><th class="l">操作</th><th class="l">内容</th><th class="l">変更した人</th></tr></thead><tbody>${data.map(h=>`<tr><td class="l">${new Date(h.created_at).toLocaleString('ja-JP')}</td><td class="l">${tl[h.table_name]||h.table_name}</td><td class="l">${al[h.action]||h.action}</td><td class="l">${desc(h)}</td><td class="l">${esc(h.actor_email||'')}</td></tr>`).join('')||'<tr><td class="l" colspan="5">まだありません</td></tr>'}</tbody></table></div></div>`;
+}
+
+// ── 画面の切り替え ──
+function go(t){S.tab=t;for(const b of document.querySelectorAll('#tabs button'))b.classList.toggle('on',b.dataset.t===t);
+  ({sim:renderSim,input:renderInput,casts:renderCasts,review:renderReview,settings:renderSettings,history:renderHistory})[t]();window.scrollTo(0,0);}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+(async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){$('main').innerHTML='<div class="card center">バック管理アプリで代表者としてログインしてから開いてください。<br><a href="index.html">バック管理へ</a></div>';return;}
+  const {data:prof}=await sb.from('profiles').select('role').eq('id',session.user.id).maybeSingle();
+  if(!prof||prof.role!=='admin'){$('main').innerHTML='<div class="card center">この画面は代表者だけが使えます。</div>';return;}
+  try{await loadAll();}catch(e){$('main').innerHTML='<div class="card center">読み込めませんでした。通信環境を確認してください。</div>';return;}
+  if(!S.plan){$('main').innerHTML='<div class="card center">制度案がありません。</div>';return;}
+  go('sim');
+})();
+</script>
+</body>
+</html>
